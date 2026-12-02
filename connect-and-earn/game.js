@@ -15,7 +15,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 6;
+const BUILD = 7;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -71,6 +71,8 @@ const CONFIG = {
     seed: 7,                // change it to get a different world
     pots: 5,                // pots per board (up to 6, one per color)
     frontierPots: 1,        // pots per board whose port faces the next board out (needs it unlocked)
+    bridgePots: 1,          // extra pots per board walled in by other pipes: only a bridge gets them out
+    bridgeFromTier: 1,      // bridge pots start this many boards away from the start board (0 = start board too)
     pipeMin: 5,             // shortest solution pipe, in tiles (pot and port tile included)
     pipeMax: 9,             // longest solution pipe, in tiles
     minPotDistance: 3,      // a pot is at least this many tiles (straight distance) from its port tile
@@ -192,6 +194,8 @@ const CONFIG_HELP = {
   'world.seed': 'Number the world is generated from. Change it to get different boards. Applies on Restart.',
   'world.pots': 'Pots on each board (1 to 6). Applies on Restart.',
   'world.frontierPots': 'Pots per board whose port faces the next board out, so they can only be connected after unlocking it. 0 = none. Applies on Restart.',
+  'world.bridgePots': 'Extra pots per board that are walled in by the other pipes of the solution, so they can only be connected by jumping a line with a bridge. 0 = none. Applies on Restart.',
+  'world.bridgeFromTier': 'Bridge pots appear from this many boards away from the start board. 0 = on the start board too. Applies on Restart.',
   'world.pipeMin': 'Shortest pipe of the hidden solution, in tiles. Higher = pots farther from their ports. Applies on Restart.',
   'world.pipeMax': 'Longest pipe of the hidden solution, in tiles. Applies on Restart.',
   'world.minPotDistance': 'A pot is at least this many tiles away from its port (straight distance). Applies on Restart.',
@@ -344,9 +348,11 @@ function generateWorld() {
     const outward = DIRS.filter(([dc, dr]) => { const n = boards.find((o) => o.mc === b.mc + dc && o.mr === b.mr + dr); return n && n.tier > b.tier; });
     const tierShapes = Wd.shapesByTier[Math.min(b.tier, Wd.shapesByTier.length - 1)] || ['square'];
     let done = false;
-    for (let attempt = 0; attempt < 480 && !done; attempt++) {
+    for (let attempt = 0; attempt < 720 && !done; attempt++) {
       // If the board is too crowded, relax step by step: shorter pipes and closer pots, then no frontier pot.
-      const relax = Math.floor(attempt / 80);
+      // The first 240 tries also place bridge pots; then the board is retried without them.
+      const bridgePhase = attempt < 240;
+      const relax = Math.floor((bridgePhase ? attempt : attempt - 240) / 80);
       const wantFrontier = Math.min(Math.max(0, Math.round(Wd.frontierPots)), outward.length, relax < 4 ? 9 : 0);
       const fronts = shuffle(rnd, outward.slice()).slice(0, wantFrontier);
       let name = pick(rnd, tierShapes); if (!SHAPES[name]) name = 'square';
@@ -400,16 +406,85 @@ function generateWorld() {
         for (const t of path) used.add(key(t.c, t.r));
         gens.push({ port: q, path, front: !!want.front });
       }
+      // Bridge pots: their pipe jumps straight over another pipe, and without jumping
+      // there is no way from the pot to its port (other pipes, blocks and pots wall it in).
+      const wantBridge = b.tier >= Wd.bridgeFromTier && bridgePhase ? Math.max(0, Math.round(Wd.bridgePots)) : 0;
+      for (let n = 0; n < wantBridge && !failed; n++) {
+        const pipeAt = new Map();
+        for (const g of gens) g.path.forEach((t, i) => { if (inB(t.c, t.r)) pipeAt.set(key(t.c, t.r), { path: g.path, i }); });
+        const crossed = new Set(gens.flatMap((g) => g.path.filter((t) => t.jump).map((t) => key(t.c, t.r))));
+        const freeT = (c, r) => inB(c, r) && free(c, r);
+        const ports = shuffle(rnd, portTiles.filter((q) => inB(q.c, q.r) && freeT(q.c, q.r)));
+        let made = null;
+        for (const q of ports) {
+          // Can a line get from the pot to q without jumping? Walls: blocks, pipes, pots.
+          const reachable = (pc, pr, own) => {
+            const seen = new Set([key(pc, pr)]), todo = [[pc, pr]];
+            while (todo.length) {
+              const [c, r] = todo.pop();
+              if (c === q.c && r === q.r) return true;
+              for (const [dc, dr] of DIRS) {
+                const nc = c + dc, nr = r + dr, k = key(nc, nr);
+                if (seen.has(k) || !tileBoard(nc, nr)) continue;
+                if ((used.has(k) || reserved.has(k)) && !own.has(k)) continue;
+                seen.add(k); todo.push([nc, nr]);
+              }
+            }
+            return false;
+          };
+          const path = [{ c: q.c, r: q.r }], seen = new Set([key(q.c, q.r)]);
+          let budget = 3000;
+          const maxLen = Math.max(Wd.pipeMin, Wd.pipeMax) + 2;
+          const dfs = () => {
+            if (--budget < 0) return false;
+            const last = path[path.length - 1];
+            if (path.some((t) => t.jump) && path.length >= 4 && !last.jump
+              && Math.abs(last.c - q.c) + Math.abs(last.r - q.r) >= 2) {
+              // The pipe's own tiles (except the jumped ones) are open ground for this check.
+              const own = new Set(path.filter((t) => !t.jump).map((t) => key(t.c, t.r)));
+              if (!reachable(last.c, last.r, own)) return true;
+            }
+            if (path.length >= maxLen) return false;
+            for (const [dc, dr] of shuffle(rnd, DIRS.slice())) {
+              const c = last.c + dc, r = last.r + dr, k = key(c, r);
+              if (seen.has(k)) continue;
+              if (freeT(c, r) && !last.jump) {
+                seen.add(k); path.push({ c, r });
+                if (dfs()) return true;
+                path.pop(); seen.delete(k);
+                continue;
+              }
+              // Jump: the other pipe goes straight through (c, r) across our direction, and we land on a free tile.
+              const o = pipeAt.get(k);
+              if (!o || crossed.has(k) || last.jump) continue;
+              const before = o.path[o.i - 1], after = o.path[o.i + 1];
+              if (!before || !after) continue;
+              const across = (before.c === after.c && dc !== 0) || (before.r === after.r && dr !== 0);
+              const c2 = c + dc, r2 = r + dr, k2 = key(c2, r2);
+              if (!across || seen.has(k2) || !freeT(c2, r2)) continue;
+              seen.add(k); seen.add(k2); path.push({ c, r, jump: true }, { c: c2, r: r2 });
+              if (dfs()) return true;
+              path.pop(); path.pop(); seen.delete(k); seen.delete(k2);
+            }
+            return false;
+          };
+          if (dfs()) { made = { port: q, path: path.slice(), front: false, bridge: true }; break; }
+        }
+        if (!made) { failed = true; break; }
+        for (const t of made.path) if (!t.jump) used.add(key(t.c, t.r));
+        gens.push(made);
+      }
       if (failed) continue;
       // Commit the board.
       b.cells = cells; b.blockSet = blockSet; b.shape = name;
       for (const k of used) reserved.add(k);
       // Cheapest pots first: shortest pipes get the low numbers, frontier pots the highest (most valuable).
-      gens.sort((p, q) => (p.front - q.front) || (p.path.length - q.path.length));
+      const rank = (g) => (g.bridge ? 2 : g.front ? 1 : 0);
+      gens.sort((p, q) => (rank(p) - rank(q)) || (p.path.length - q.path.length));
       b.generators = gens.map((g, id) => {
         const pot = g.path[g.path.length - 1];
         return { id, b, bi: b.tier, c: pot.c, r: pot.r, level: 1, line: [{ c: pot.c, r: pot.r }], from: 'pot',
-          connected: false, tickT: 0, open: false, frontier: g.front,
+          connected: false, tickT: 0, open: false, frontier: g.front, bridge: !!g.bridge,
           port: { c: g.port.c, r: g.port.r }, portMain: { c: g.port.main.c, r: g.port.main.r }, solution: g.path };
       });
       // Boosters on free tiles of this board.
