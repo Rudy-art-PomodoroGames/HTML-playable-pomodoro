@@ -11,6 +11,8 @@
     body { overflow: hidden; overscroll-behavior: none; }
     /* The game fills the whole screen; the UI is drawn on top of the world. */
     .stage { position: fixed; inset: 0; }
+    /* On screens wider than a phone (computer), keep a centered phone-shaped column. */
+    @media (min-aspect-ratio: 5/8) { .stage { width: 62.5vh; margin: 0 auto; box-shadow: 0 0 0 4px #3b2412; } }
     canvas { display: block; width: 100%; height: 100%; background: #f6e3bd;
       touch-action: none; -webkit-user-select: none; user-select: none; }
     /* Tuning buttons (⚙ 🎨 🕹) at the top center, out of the way of the HUD. */
@@ -25,9 +27,9 @@
   <div class="stage">
     <canvas id="game" width="360" height="560"></canvas>
   </div>
-  <script src="../shared/settings-panel.js?v=7"></script>
-  <script src="../shared/asset-panel.js?v=7"></script>
-  <script src="../shared/cheat-panel.js?v=7"></script>
-  <script src="game.js?v=7"></script>
+  <script src="../shared/settings-panel.js?v=8"></script>
+  <script src="../shared/asset-panel.js?v=8"></script>
+  <script src="../shared/cheat-panel.js?v=8"></script>
+  <script src="game.js?v=8"></script>
 </body>
 </html>
