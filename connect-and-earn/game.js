@@ -15,7 +15,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 8;
+const BUILD = 9;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -39,6 +39,18 @@ const CONFIG = {
     tickSeconds: 1,         // coins are paid every tick
     boosterMult: 2,         // ×2 per booster tile the line goes through
     boardMult: 10,          // each board you unlock pays this much more than the previous one
+  },
+
+  // Tap the gray block of an owned board to earn coins by hand.
+  // tap = max(base × boardMult^(board − 1), share × that board's connected income per tick) × combo bonus
+  tap: {
+    share: 0.2,             // one tap = this many ticks of the board's connected income
+    base: 1,                // minimum coins per tap (× income.boardMult per board of distance)
+    comboWindow: 0.35,      // seconds between taps that keep the combo going
+    comboStep: 0.05,        // each fast tap adds this much bonus…
+    comboMax: 0.5,          // …up to this (0.5 = +50%)
+    squash: 0.12,           // seconds the block squashes after a tap
+    squashAmount: 0.08,     // how much it squashes (0.08 = 8% smaller)
   },
 
   // Gate price of generator 1, 2, 3… on board 1 (× gatePriceBoardMult on each next board).
@@ -87,6 +99,7 @@ const CONFIG = {
     outline: 3,             // dark edge around the port dot
     lockedOpacity: 0.55,    // locked port dot see-through amount (1 = solid)
     hitRadius: 0.5,         // how close to a port a tap counts, × tile size
+    buyRadius: 0.3,         // on the gray block, a tap buys a locked port only this close to its dot (else it's a coin tap)
     pulseTime: 4,           // seconds a frontier port pulses when the board it faces is unlocked
   },
 
@@ -178,6 +191,13 @@ const CONFIG_HELP = {
   'income.boardMult': 'Income × this per board of distance from the start board (next to it ×this, two away ×this², …).',
   gatePrices: 'Price to unlock the port of generator 1, 2, 3… on board 1 (tap the padlock or the pot). 0 = free, already open. Applies on Restart or to boards unlocked after the change.',
   gatePriceBoardMult: 'Gate prices × this per board of distance from the start board.',
+  'tap.share': 'Tapping a gray block pays this many ticks of the income of the connected pots on that board. 0.2 = a fifth of a tick per tap.',
+  'tap.base': 'Least coins a block tap pays (also with no pot connected), × income.boardMult per board of distance from the start.',
+  'tap.comboWindow': 'Taps closer together than this many seconds build up the combo bonus.',
+  'tap.comboStep': 'Bonus added per fast tap. 0.05 = +5% per tap.',
+  'tap.comboMax': 'Highest combo bonus. 0.5 = taps pay up to +50%. 0 = no combo.',
+  'tap.squash': 'Seconds the gray block squashes after a tap.',
+  'tap.squashAmount': 'How much the gray block squashes on a tap. 0.08 = 8% smaller. 0 = no squash.',
   'upgrade.levelMult': 'Generator income × this for each level. Tap a connected generator to level it up.',
   'upgrade.costSeconds': 'Level-up price = this many ticks of the generator\'s current income.',
   'upgrade.costMultPerLevel': 'Level-up price also × this for each level the generator already has.',
@@ -204,6 +224,7 @@ const CONFIG_HELP = {
   'port.radius': 'Size of the colored port dots on the main generator, × tile size.',
   'port.outline': 'Thickness of the dark edge around the port dots, in pixels.',
   'port.lockedOpacity': 'How visible a locked port dot is. 1 = solid.',
+  'port.buyRadius': 'On the gray block, a tap buys a locked port only when this close to its dot, × tile size. Farther away it is a coin tap on the block.',
   'port.hitRadius': 'How close to a port dot a tap or drag start counts, × tile size.',
   'port.pulseTime': 'Seconds a frontier port pulses when you unlock the board it faces.',
   'pipe.width': 'Thickness of the lines, in pixels.',
@@ -530,6 +551,9 @@ const state = {
   bridgesBought: 0,
   bridgesOwned: 0,
   drag: null,               // { gen, moved } while drawing a line
+  tapping: null,            // { b, cell, x, y } while a finger is down on a gray block
+  tapCombo: 0,
+  lastTapT: -9,
   popups: [],
   press: null,
   paused: false,
@@ -615,6 +639,19 @@ function income(g) {
     * Math.pow(CONFIG.upgrade.levelMult, g.level - 1)
     * Math.pow(I.boosterMult, boostersOn(g))
     * boardFactor(I.boardMult, g.bi);
+}
+// Coins for one tap on board b's gray block (before the combo bonus).
+const tapValue = (b) => Math.max(
+  CONFIG.tap.base * boardFactor(CONFIG.income.boardMult, b.tier),
+  CONFIG.tap.share * b.generators.filter((g) => g.connected).reduce((t, g) => t + income(g), 0));
+function tapBlock(b, cell) {
+  const T = CONFIG.tap, now = performance.now() / 1000;
+  state.tapCombo = now - state.lastTapT <= T.comboWindow ? Math.min(Math.max(0, T.comboMax), state.tapCombo + T.comboStep) : 0;
+  state.lastTapT = now;
+  const n = tapValue(b) * (1 + state.tapCombo);
+  state.coins += n;
+  b.tapT = Math.max(0.01, T.squash);
+  state.popups.push({ c: cell.c, r: cell.r, text: `+${fmt(Math.max(1, n))}`, t: 0 });
 }
 const gatePrice = (g) => {
   const list = CONFIG.gatePrices;
@@ -850,6 +887,7 @@ function buyBridge() {
 function update(dt) {
   if (state.flashT > 0) state.flashT -= dt;
   for (const g of state.generators) if (g.pulseT > 0) g.pulseT -= dt;
+  for (const b of state.boards) if (b.tapT > 0) b.tapT -= dt;
   for (const p of state.popups) p.t += dt;
   state.popups = state.popups.filter((p) => p.t < CONFIG.coinPopup.duration);
   if (state.paused) return;
@@ -906,15 +944,22 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   // A port dot on the main generator: buy it when locked, else draw from it.
-  const pg = portAt(p);
+  let pg = portAt(p);
+  if (pg && !pg.open) {
+    const q = portPos(pg), cellP = cellAt(p);
+    const onDot = Math.hypot(q.x - p.x, q.y - p.y) <= CONFIG.grid.cellSize * CONFIG.port.buyRadius;
+    if (onDot || !cellP || !isMain(cellP.c, cellP.r)) { tryOpenGate(pg); return; }
+    pg = null; // on the block, away from the dot: a coin tap
+  }
   if (pg) {
-    if (!pg.open) { tryOpenGate(pg); return; }
     state.drag = { gen: pg, from: 'port', moved: false, fresh: true, tapUpgrade: false };
     canvas.setPointerCapture(e.pointerId);
     return;
   }
   const cell = cellAt(p);
   if (!cell) { startPan(); return; }
+  // The gray block: a tap pays coins (paid on release, so dragging it still moves the world).
+  if (isMain(cell.c, cell.r)) { state.tapping = { b, cell, x: p.x, y: p.y }; startPan(); return; }
   const g = genAt(cell.c, cell.r);
   if (g) {
     if (!g.open) { tryOpenGate(g); return; }  // its port is locked: tapping the pot buys it too
@@ -934,6 +979,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (state.pan) {
     const p = toCanvas(e);
+    if (state.tapping && Math.hypot(p.x - state.tapping.x, p.y - state.tapping.y) > 8) state.tapping = null;
     state.cam.x = state.pan.cx - (p.x - state.pan.x);
     state.cam.y = state.pan.cy - (p.y - state.pan.y);
     clampCam();
@@ -943,7 +989,13 @@ canvas.addEventListener('pointermove', (e) => {
   e.preventDefault();
   dragTo(cellAt(toCanvas(e)));
 });
-const endPointer = () => { state.pan = null; endDrag(); };
+const endPointer = (e) => {
+  if (state.tapping && e.type === 'pointerup') tapBlock(state.tapping.b, state.tapping.cell);
+  // A tap on an open port that didn't start a line is a tap on the block too.
+  const d = state.drag;
+  if (d && d.from === 'port' && !d.moved && e.type === 'pointerup') tapBlock(d.gen.b, d.gen.portMain);
+  state.tapping = null; state.pan = null; endDrag();
+};
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 
@@ -1269,7 +1321,14 @@ function drawWorld() {
   const shown = state.boards.filter((b) => visible(boardRect(b)));
   for (const b of shown) {
     // Main generator (gray block) and its ports
-    drawBlock(b);
+    if (b.tapT > 0 && b.cells.length) {
+      // Squash after a tap, around the block's center.
+      const k = 1 - CONFIG.tap.squashAmount * Math.sin(Math.PI * Math.min(1, b.tapT / Math.max(0.01, CONFIG.tap.squash)));
+      const cx = b.cells.reduce((t, p) => t + cellCX(p.c), 0) / b.cells.length, cy = b.cells.reduce((t, p) => t + cellCY(p.r), 0) / b.cells.length;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy);
+      drawBlock(b);
+      ctx.restore();
+    } else drawBlock(b);
     for (const g of b.generators) drawPort(g, b.owned);
     // Pots
     for (const g of b.generators) {
