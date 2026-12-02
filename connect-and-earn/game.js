@@ -8,10 +8,14 @@
 // The whole world is one big grid made of 6×7 boards side by side, filling the
 // screen: drag to look around. Pipes can run across boards. Locked boards are
 // grayed out; coins unlock a board next to one you own.
+// Boards are generated from a seed: each gets a gray block shape (square, bars,
+// L, T) and pots placed by drawing the solution first, so every board can be
+// solved without bridges. Some "frontier" pots plug into a port that faces the
+// next board out: they can only be connected once that board is unlocked.
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 5;
+const BUILD = 6;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -64,6 +68,16 @@ const CONFIG = {
     unlockBase: 20000,      // price of the 2nd board
     unlockMult: 15,         // each next board costs this much more
     lockedShade: 0.45,      // darkness of the gray over locked boards (0 = none, 1 = black)
+    seed: 7,                // change it to get a different world
+    pots: 5,                // pots per board (up to 6, one per color)
+    frontierPots: 1,        // pots per board whose port faces the next board out (needs it unlocked)
+    pipeMin: 5,             // shortest solution pipe, in tiles (pot and port tile included)
+    pipeMax: 9,             // longest solution pipe, in tiles
+    minPotDistance: 3,      // a pot is at least this many tiles (straight distance) from its port tile
+    boostersPerBoard: 2,
+    // Gray block shapes by distance from the start board (last line repeats).
+    // square 2×2, bar3 3×1, bar4 4×1, L, T (any rotation).
+    shapesByTier: [['square'], ['bar3', 'L'], ['L', 'T', 'bar3'], ['T', 'bar4', 'L']],
   },
 
   port: {
@@ -71,6 +85,7 @@ const CONFIG = {
     outline: 3,             // dark edge around the port dot
     lockedOpacity: 0.55,    // locked port dot see-through amount (1 = solid)
     hitRadius: 0.5,         // how close to a port a tap counts, × tile size
+    pulseTime: 4,           // seconds a frontier port pulses when the board it faces is unlocked
   },
 
   pipe: {
@@ -174,10 +189,19 @@ const CONFIG_HELP = {
   'world.unlockBase': 'Price of the 2nd board you unlock. Only boards next to one you own show the Unlock button.',
   'world.unlockMult': 'Each next board costs this much more than the previous one.',
   'world.lockedShade': 'Darkness of the gray over locked boards. 0 = not grayed, 1 = black.',
+  'world.seed': 'Number the world is generated from. Change it to get different boards. Applies on Restart.',
+  'world.pots': 'Pots on each board (1 to 6). Applies on Restart.',
+  'world.frontierPots': 'Pots per board whose port faces the next board out, so they can only be connected after unlocking it. 0 = none. Applies on Restart.',
+  'world.pipeMin': 'Shortest pipe of the hidden solution, in tiles. Higher = pots farther from their ports. Applies on Restart.',
+  'world.pipeMax': 'Longest pipe of the hidden solution, in tiles. Applies on Restart.',
+  'world.minPotDistance': 'A pot is at least this many tiles away from its port (straight distance). Applies on Restart.',
+  'world.boostersPerBoard': '×2 booster tiles on each board. Applies on Restart.',
+  'world.shapesByTier': 'Gray block shapes for the start board, the boards next to it, then farther out (the last line repeats). Names: square, bar3, bar4, L, T. Applies on Restart.',
   'port.radius': 'Size of the colored port dots on the main generator, × tile size.',
   'port.outline': 'Thickness of the dark edge around the port dots, in pixels.',
   'port.lockedOpacity': 'How visible a locked port dot is. 1 = solid.',
   'port.hitRadius': 'How close to a port dot a tap or drag start counts, × tile size.',
+  'port.pulseTime': 'Seconds a frontier port pulses when you unlock the board it faces.',
   'pipe.width': 'Thickness of the lines, in pixels.',
   'pipe.outline': 'Thickness of the darker edge around the lines, in pixels.',
   'pipe.highlight': 'Strength of the light stripe on top of the pipes. 0 = flat.',
@@ -222,33 +246,182 @@ for (const key of Object.keys(CONFIG.artScale)) {
   CONFIG_HELP[`artScale.${key}`] = `Drawing size of the ${key} image, × its normal size. 1 = unchanged. Same as the Scale slider in 🎨.`;
 }
 
-// ---- Boards ------------------------------------------------------------------
-// Hand-made 6×7 layouts (all boards must be 6×7), spread over the world so neighbor boards never share a layout;
-// prices and income grow with the distance from the start board. Coordinates are [column, row], from the top left.
-// main = top-left tile of the 2×2 main generator.
-// generators: [pot column, pot row, port column, port row]. The port is the tile
-// just outside the main generator where that pot's line plugs in (the dot is
-// drawn on the main generator's edge, facing that tile).
-// Ports sit away from their pots so lines wrap around the main generator.
-// Boards 1 and 2 are solvable without bridges; board 3 needs one bridge.
+// ---- World generator -------------------------------------------------------------
+// Every board is 6×7. For each board (start board first, then outward): pick a block
+// shape and spot, then for each pot grow its pipe from a free port tile and put the pot
+// where the pipe ends. Pipes never overlap, so the hidden solution needs no bridge.
+// A frontier pot's port faces the next board out: its pipe starts on that board's edge
+// tiles (reserved, so that board leaves them free) and comes back to this board.
 
-const BOARDS = [
-  {
-    cols: 6, rows: 7, main: [2, 2],
-    generators: [[0, 0, 4, 3], [5, 0, 3, 4], [0, 6, 3, 1], [5, 5, 2, 4], [2, 6, 1, 2]],
-    boosters: [[1, 4], [4, 5]],
-  },
-  {
-    cols: 6, rows: 7, main: [2, 3],
-    generators: [[0, 1, 3, 5], [5, 1, 2, 2], [0, 6, 4, 3], [5, 6, 3, 2], [3, 0, 1, 4]],
-    boosters: [[1, 1], [4, 2], [3, 6]],
-  },
-  {
-    cols: 6, rows: 7, main: [2, 3],
-    generators: [[0, 1, 3, 5], [5, 1, 1, 4], [0, 6, 4, 3], [5, 6, 3, 2], [3, 0, 2, 2]],
-    boosters: [[1, 1], [4, 5], [0, 4]],
-  },
-];
+const SHAPES = {
+  square: [[0, 0], [1, 0], [0, 1], [1, 1]],
+  bar3: [[0, 0], [1, 0], [2, 0]],
+  bar4: [[0, 0], [1, 0], [2, 0], [3, 0]],
+  L: [[0, 0], [0, 1], [0, 2], [1, 2]],
+  T: [[0, 0], [1, 0], [2, 0], [1, 1]],
+};
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
+function shuffle(rnd, list) {
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
+// All rotations and mirrors of a shape, each normalized to start at (0, 0).
+function variants(cells) {
+  const out = new Map();
+  let cur = cells;
+  for (let m = 0; m < 2; m++) {
+    for (let r = 0; r < 4; r++) {
+      cur = cur.map(([x, y]) => [y, -x]);
+      const mx = Math.min(...cur.map((p) => p[0])), my = Math.min(...cur.map((p) => p[1]));
+      const norm = cur.map(([x, y]) => [x - mx, y - my]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      out.set(JSON.stringify(norm), norm);
+    }
+    cur = cur.map(([x, y]) => [-x, y]);
+  }
+  return [...out.values()];
+}
+
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// Random self-avoiding path from start, length in [minLen, maxLen] tiles (start included),
+// staying on tiles where ok(c, r) is true, ending where endOk(c, r) is true.
+// Tries a random target length first, then shorter ones if the board is too crowded.
+function growPath(rnd, start, minLen, maxLen, ok, endOk) {
+  const first = minLen + Math.floor(rnd() * (maxLen - minLen + 1));
+  for (let target = first; target >= minLen; target--) {
+    const p = growPathOf(rnd, start, target, maxLen, ok, endOk);
+    if (p) return p;
+  }
+  return null;
+}
+function growPathOf(rnd, start, target, maxLen, ok, endOk) {
+  const path = [start], seen = new Set([key(start.c, start.r)]);
+  let budget = 1500;
+  function dfs() {
+    if (--budget < 0) return false;
+    const last = path[path.length - 1];
+    if (path.length >= target && endOk(last.c, last.r)) return true;
+    if (path.length >= maxLen) return false;
+    for (const [dc, dr] of shuffle(rnd, DIRS.slice())) {
+      const c = last.c + dc, r = last.r + dr, k = key(c, r);
+      if (seen.has(k) || !ok(c, r)) continue;
+      seen.add(k); path.push({ c, r });
+      if (dfs()) return true;
+      path.pop(); seen.delete(k);
+    }
+    return false;
+  }
+  return dfs() ? path : null;
+}
+
+// Build every board. reserved: tiles already used by blocks, pots or solution pipes.
+function generateWorld() {
+  const Wd = CONFIG.world, rnd = makeRng(Wd.seed);
+  const sc = Math.floor(Wd.cols / 2), sr = Math.floor(Wd.rows / 2);
+  const reserved = new Set();
+  const boards = [];
+  for (let r = 0; r < Wd.rows; r++) for (let c = 0; c < Wd.cols; c++) {
+    boards.push({ mc: c, mr: r, tier: Math.abs(c - sc) + Math.abs(r - sr), owned: false, cells: [], blockSet: new Set(), shape: 'square', generators: [] });
+  }
+  const at = (c, r) => boards[r * Wd.cols + c];
+  const tileBoard = (c, r) => (c >= 0 && r >= 0 && c < Wd.cols * BW && r < Wd.rows * BH ? at(Math.floor(c / BW), Math.floor(r / BH)) : null);
+  const order = boards.slice().sort((a, b) => a.tier - b.tier);
+  const potCount = Math.max(1, Math.min(6, Math.round(Wd.pots)));
+  for (const b of order) {
+    const ox = b.mc * BW, oy = b.mr * BH;
+    const inB = (c, r) => c >= ox && c < ox + BW && r >= oy && r < oy + BH;
+    // Neighbors farther from the start can hold a frontier port.
+    const outward = DIRS.filter(([dc, dr]) => { const n = boards.find((o) => o.mc === b.mc + dc && o.mr === b.mr + dr); return n && n.tier > b.tier; });
+    const tierShapes = Wd.shapesByTier[Math.min(b.tier, Wd.shapesByTier.length - 1)] || ['square'];
+    let done = false;
+    for (let attempt = 0; attempt < 480 && !done; attempt++) {
+      // If the board is too crowded, relax step by step: shorter pipes and closer pots, then no frontier pot.
+      const relax = Math.floor(attempt / 80);
+      const wantFrontier = Math.min(Math.max(0, Math.round(Wd.frontierPots)), outward.length, relax < 4 ? 9 : 0);
+      const fronts = shuffle(rnd, outward.slice()).slice(0, wantFrontier);
+      let name = pick(rnd, tierShapes); if (!SHAPES[name]) name = 'square';
+      const shape = pick(rnd, variants(SHAPES[name]));
+      const sw = Math.max(...shape.map((p) => p[0])) + 1, sh = Math.max(...shape.map((p) => p[1])) + 1;
+      // Keep one free tile around the block, except on a frontier side where it touches the edge.
+      const fx = fronts.find(([dc]) => dc), fy = fronts.find(([, dr]) => dr);
+      let bx, by;
+      if (fx) bx = fx[0] > 0 ? BW - sw : 0; else { if (sw > BW - 2) continue; bx = 1 + Math.floor(rnd() * (BW - 1 - sw)); }
+      if (fy) by = fy[1] > 0 ? BH - sh : 0; else { if (sh > BH - 2) continue; by = 1 + Math.floor(rnd() * (BH - 1 - sh)); }
+      if (bx < 0 || by < 0 || bx + sw > BW || by + sh > BH) continue;
+      const cells = shape.map(([x, y]) => ({ c: ox + bx + x, r: oy + by + y }));
+      if (cells.some((p) => reserved.has(key(p.c, p.r)))) continue;
+      const blockSet = new Set(cells.map((p) => key(p.c, p.r)));
+      const used = new Set(blockSet);
+      const free = (c, r) => !used.has(key(c, r)) && !reserved.has(key(c, r));
+      // Port tiles: next to the block, free.
+      const portTiles = [];
+      for (const p of cells) for (const [dc, dr] of DIRS) {
+        const c = p.c + dc, r = p.r + dr;
+        if (!blockSet.has(key(c, r)) && tileBoard(c, r) && free(c, r) && !portTiles.some((q) => q.c === c && q.r === r)) portTiles.push({ c, r, main: p });
+      }
+      const gens = [];
+      let failed = false;
+      const wanted = [...fronts.map((d) => ({ front: d })), ...Array.from({ length: potCount - fronts.length }, () => ({ front: null }))];
+      // Pick every port tile first, so one pot's pipe never covers another pot's port.
+      const chosen = new Set();
+      for (const want of wanted) {
+        const nb = want.front ? at(b.mc + want.front[0], b.mr + want.front[1]) : null;
+        const cands = shuffle(rnd, portTiles.filter((q) => !chosen.has(q) && (nb ? tileBoard(q.c, q.r) === nb : inB(q.c, q.r))));
+        if (!cands.length) { failed = true; break; }
+        want.port = cands[0]; want.nb = nb; chosen.add(cands[0]);
+      }
+      const portKeys = new Set([...chosen].map((q) => key(q.c, q.r)));
+      for (const want of failed ? [] : wanted) {
+        const q = want.port, nb = want.nb;
+        // Frontier pipes may use the 2 tile rows/columns of the next board along the shared edge.
+        const okTile = (c, r) => {
+          if (!free(c, r) || portKeys.has(key(c, r))) return false;
+          if (inB(c, r)) return true;
+          if (!nb || tileBoard(c, r) !== nb) return false;
+          const depth = want.front[0] ? Math.abs(c - (want.front[0] > 0 ? ox + BW : ox - 1)) : Math.abs(r - (want.front[1] > 0 ? oy + BH : oy - 1));
+          return depth <= 1;
+        };
+        const endOk = (c, r) => inB(c, r) && Math.abs(c - q.c) + Math.abs(r - q.r) >= Math.max(2, Wd.minPotDistance - relax);
+        let path = null;
+        for (let tries = 0; tries < 4 && !path; tries++) {
+          path = growPath(rnd, { c: q.c, r: q.r }, Math.max(3, Wd.pipeMin - relax), Math.max(Wd.pipeMin, Wd.pipeMax), okTile, endOk);
+        }
+        if (!path) { failed = true; break; }
+        for (const t of path) used.add(key(t.c, t.r));
+        gens.push({ port: q, path, front: !!want.front });
+      }
+      if (failed) continue;
+      // Commit the board.
+      b.cells = cells; b.blockSet = blockSet; b.shape = name;
+      for (const k of used) reserved.add(k);
+      // Cheapest pots first: shortest pipes get the low numbers, frontier pots the highest (most valuable).
+      gens.sort((p, q) => (p.front - q.front) || (p.path.length - q.path.length));
+      b.generators = gens.map((g, id) => {
+        const pot = g.path[g.path.length - 1];
+        return { id, b, bi: b.tier, c: pot.c, r: pot.r, level: 1, line: [{ c: pot.c, r: pot.r }], from: 'pot',
+          connected: false, tickT: 0, open: false, frontier: g.front,
+          port: { c: g.port.c, r: g.port.r }, portMain: { c: g.port.main.c, r: g.port.main.r }, solution: g.path };
+      });
+      // Boosters on free tiles of this board.
+      const spots = [];
+      for (let r = oy; r < oy + BH; r++) for (let c = ox; c < ox + BW; c++) if (!blockSet.has(key(c, r)) && !b.generators.some((g) => g.c === c && g.r === r)) spots.push({ c, r });
+      for (const p of shuffle(rnd, spots).slice(0, Math.max(0, Wd.boostersPerBoard))) state.boosters.add(key(p.c, p.r));
+      done = true;
+    }
+    if (!done) console.warn('board could not be generated', b.mc, b.mr);
+  }
+  return boards;
+}
 
 // ---- Setup -----------------------------------------------------------------
 
@@ -273,9 +446,9 @@ window.addEventListener('resize', () => { fitCanvas(); if (state.boards.length) 
 
 const state = {
   coins: 0,
-  boards: [],               // every board in the world: { mc, mr, tier, owned, layout, main: {c, r}, generators }
+  boards: [],               // every board in the world: { mc, mr, tier, owned, cells (gray block tiles), blockSet, shape, generators }
   generators: [],           // every generator in the world (world tile coordinates):
-                            // { id, b, bi, c, r, port, portMain, open, level, line: [{c, r}], from, connected, tickT }
+                            // { id, b, bi, c, r, port, portMain, frontier, open, level, line: [{c, r}], from, connected, tickT }
   boosters: new Set(),      // booster tiles, 'c,r'
   cam: { x: 0, y: 0 },      // world scroll, in pixels
   pan: null,                // { x, y, cx, cy } while dragging the world
@@ -316,7 +489,7 @@ function cellAt(p) {
 
 const boardOf = (c, r) => state.boards[Math.floor(r / BH) * CONFIG.world.cols + Math.floor(c / BW)];
 const tileOpen = (c, r) => inGrid(c, r) && boardOf(c, r).owned;
-const inMain = (b, c, r) => c >= b.main.c && c <= b.main.c + 1 && r >= b.main.r && r <= b.main.r + 1;
+const inMain = (b, c, r) => b.blockSet.has(key(c, r));
 const isMain = (c, r) => inGrid(c, r) && inMain(boardOf(c, r), c, r);
 // Port dot position: on the main generator's edge, facing the port tile.
 function portPos(g) {
@@ -395,26 +568,6 @@ function flash(text) { state.flash = text; state.flashT = 1.4; }
 
 // ---- Board setup ---------------------------------------------------------------
 
-// Create the board at world position (mc, mr). tier = distance from the start board (sc, sr).
-// Its tiles are columns mc×6 … mc×6+5 and rows mr×7 … mr×7+6 of the big grid.
-function makeBoard(mc, mr, sc, sr) {
-  const tier = Math.abs(mc - sc) + Math.abs(mr - sr);
-  const n = BOARDS.length;
-  const layout = BOARDS[(((mc + 2 * mr - sc - 2 * sr) % n) + n) % n];
-  const ox = mc * BW, oy = mr * BH;
-  const b = { mc, mr, tier, owned: false, layout, main: { c: layout.main[0] + ox, r: layout.main[1] + oy }, generators: [] };
-  for (const [c, r] of layout.boosters) state.boosters.add(key(c + ox, r + oy));
-  b.generators = layout.generators.map(([c, r, pc, pr], id) => {
-    const port = { c: pc + ox, r: pr + oy };
-    let portMain = port;
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inMain(b, port.c + dc, port.r + dr)) portMain = { c: port.c + dc, r: port.r + dr };
-    return { id, b, bi: tier, c: c + ox, r: r + oy, level: 1, line: [{ c: c + ox, r: r + oy }], from: 'pot',
-      connected: false, tickT: 0, open: false, port, portMain };
-  });
-  for (const g of b.generators) g.open = gatePrice(g) <= 0;
-  return b;
-}
-
 function clampCam() {
   const m = 60;
   const worldW = cols() * step() - CONFIG.grid.gap, worldH = rows() * step() - CONFIG.grid.gap;
@@ -442,9 +595,9 @@ function restart() {
   state.bridgesOwned = CONFIG.bridge.startCount;
   state.boosters = new Set();
   const Wd = CONFIG.world, sc = Math.floor(Wd.cols / 2), sr = Math.floor(Wd.rows / 2);
-  state.boards = [];
-  for (let r = 0; r < Wd.rows; r++) for (let c = 0; c < Wd.cols; c++) state.boards.push(makeBoard(c, r, sc, sr));
+  state.boards = generateWorld();
   state.generators = state.boards.flatMap((b) => b.generators);
+  for (const g of state.generators) g.open = gatePrice(g) <= 0;
   const start = boardOnMap(sc, sr);
   start.owned = true;
   centerOn(start);
@@ -456,6 +609,8 @@ const boardOnMap = (c, r) => state.boards.find((b) => b.mc === c && b.mr === r);
 const ownedCount = () => state.boards.filter((b) => b.owned).length;
 const unlockPrice = () => Math.round(CONFIG.world.unlockBase * Math.pow(CONFIG.world.unlockMult, ownedCount() - 1));
 // A locked board can be bought when it touches a board you own.
+// A frontier pot's port tile is on another board: usable once that board is unlocked.
+const portReady = (g) => boardOf(g.port.c, g.port.r).owned;
 const canUnlock = (b) => !b.owned && state.boards.some((o) => o.owned && Math.abs(o.mc - b.mc) + Math.abs(o.mr - b.mr) === 1);
 
 function tryUnlock(b) {
@@ -464,7 +619,10 @@ function tryUnlock(b) {
   if (state.coins < price) { flash(`Need ${fmt(price)}`); return; }
   state.coins -= price;
   b.owned = true;
-  flash('New board unlocked!');
+  // Old boards' frontier ports facing this board are now usable: make them pulse.
+  const woke = state.generators.filter((g) => g.frontier && g.b.owned && g.b !== b && boardOf(g.port.c, g.port.r) === b);
+  for (const g of woke) g.pulseT = CONFIG.port.pulseTime;
+  flash(woke.length ? 'New board! Old ports open too' : 'New board unlocked!');
 }
 
 // Screen rectangle of board b's tiles.
@@ -589,6 +747,7 @@ function connect(g) {
 // ---- Actions -------------------------------------------------------------------
 
 function tryOpenGate(g) {
+  if (!portReady(g)) { flash('Unlock the next board first!'); return; }
   const price = gatePrice(g);
   if (state.coins < price) { flash(`Need ${fmt(price)}`); return; }
   state.coins -= price;
@@ -615,6 +774,7 @@ function buyBridge() {
 
 function update(dt) {
   if (state.flashT > 0) state.flashT -= dt;
+  for (const g of state.generators) if (g.pulseT > 0) g.pulseT -= dt;
   for (const p of state.popups) p.t += dt;
   state.popups = state.popups.filter((p) => p.t < CONFIG.coinPopup.duration);
   if (state.paused) return;
@@ -723,7 +883,7 @@ const ASSETS = [
     draw: (c, w, h) => drawCellShape(c, 0, 0, w, h) },
   { key: 'cell_booster', label: 'Booster tile (×2)', size: '104×104',
     draw: (c, w, h) => { drawCellShape(c, 0, 0, w, h); drawBoosterShape(c, w / 2, h / 2, w); } },
-  { key: 'main_generator', label: 'Main generator (gray block, 2×2 tiles)', size: '224×224, transparent',
+  { key: 'main_generator', label: 'Main generator (2×2 square block only; other shapes are drawn)', size: '224×224, transparent',
     draw: (c, w, h) => drawMainShape(c, w / 2, h / 2, w * 0.48) },
   ...CONFIG.colors.map((col, i) => ({
     key: `generator_${i + 1}`, label: `Generator ${i + 1}`, size: '104×104, transparent (drawn awake; the game greys it when locked)',
@@ -833,6 +993,36 @@ function drawGeneratorShape(c, x, y, r, color, mood) {
   c.fillStyle = 'rgba(255,255,255,0.45)'; roundRectPath(c, x - r * 0.7, y - r * 0.65, r * 0.6, r * 0.25, r * 0.12); c.fill();
   c.fillStyle = '#9aa3ad'; roundRectPath(c, x - r * 0.35, y - r * 1.05, r * 0.7, r * 0.3, r * 0.1); c.fill();
   drawFace(c, x, y + r * 0.05, r, mood);
+}
+
+// Gray block of board b, any shape: rounded tiles merged into one piece, with a thick dark base.
+// A 2×2 square uses the main_generator art when there is some.
+function drawBlock(b) {
+  const cs = CONFIG.grid.cellSize, gap = CONFIG.grid.gap, u = CONFIG.ui;
+  if (b.shape === 'square' && art('main_generator')) {
+    const c0 = Math.min(...b.cells.map((p) => p.c)), r0 = Math.min(...b.cells.map((p) => p.r));
+    const mx = cellX(c0) + cs + gap / 2, my = cellY(r0) + cs + gap / 2;
+    drawArt('main_generator', mx, my, cs * 2 + gap, () => {});
+    return;
+  }
+  const rad = u.coreRadius, d = cs * 0.12;
+  const layer = (dy, color, shrink) => {
+    ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.lineWidth = rad * 2;
+    for (const p of b.cells) {
+      const right = b.blockSet.has(key(p.c + 1, p.r)), down = b.blockSet.has(key(p.c, p.r + 1));
+      const x = cellX(p.c) + rad, y = cellY(p.r) + rad + dy;
+      const w = cs - rad * 2 + (right ? gap + rad * 2 : 0), h = cs - rad * 2 - shrink + (down ? gap + rad * 2 : 0);
+      ctx.beginPath(); ctx.rect(x, y, Math.max(0.1, w), Math.max(0.1, h)); ctx.fill(); ctx.stroke();
+    }
+  };
+  layer(4, 'rgba(0,0,0,0.18)', 0);
+  layer(d, u.coreDarkColor, d);
+  layer(0, u.coreColor, d);
+  // light strip along the top edges
+  ctx.fillStyle = shade(u.coreColor, 0.25);
+  for (const p of b.cells) if (!b.blockSet.has(key(p.c, p.r - 1))) {
+    roundRectPath(ctx, cellX(p.c) + cs * 0.12, cellY(p.r) + cs * 0.07, cs * 0.76 + (b.blockSet.has(key(p.c + 1, p.r)) ? gap : 0), cs * 0.1, cs * 0.05); ctx.fill();
+  }
 }
 
 // Main generator: a big thick gray block. r = half its width.
@@ -1004,8 +1194,7 @@ function drawWorld() {
   const shown = state.boards.filter((b) => visible(boardRect(b)));
   for (const b of shown) {
     // Main generator (gray block) and its ports
-    const mx = cellX(b.main.c) + cs + gap / 2, my = cellY(b.main.r) + cs + gap / 2;
-    drawArt('main_generator', mx, my, cs * 2 + gap, () => drawMainShape(ctx, mx, my, cs + gap / 2));
+    drawBlock(b);
     for (const g of b.generators) drawPort(g, b.owned);
     // Pots
     for (const g of b.generators) {
@@ -1055,6 +1244,28 @@ function drawWorld() {
       drawArt('icon_lock', cx, cy, cs * 1.2, () => drawLockShape(ctx, cx, cy, cs * 1.2));
     }
   }
+  // Frontier ports of owned boards: an arrow toward the board they need, or a pulse once it's unlocked.
+  for (const g of state.generators) {
+    if (!g.frontier || !g.b.owned) continue;
+    const { x, y } = portPos(g), dx = g.port.c - g.portMain.c, dy = g.port.r - g.portMain.r;
+    if (!portReady(g)) {
+      const ax = x + dx * cs * 0.55, ay = y + dy * cs * 0.55, s = cs * 0.22;
+      ctx.save();
+      ctx.translate(ax, ay); ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.6, -s * 0.8); ctx.lineTo(-s * 0.6, s * 0.8); ctx.closePath();
+      ctx.fillStyle = genColor(g); ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = CONFIG.ui.uiStrokeColor; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore();
+      drawArt('icon_lock', ax + dx * cs * 0.32, ay + dy * cs * 0.32, cs * 0.34, () => drawLockShape(ctx, ax + dx * cs * 0.32, ay + dy * cs * 0.32, cs * 0.34));
+    } else if (g.pulseT > 0) {
+      const k = (g.pulseT * 1.5) % 1;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, g.pulseT) * (1 - k);
+      ctx.strokeStyle = genColor(g); ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(x, y, cs * (0.25 + 0.5 * k), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
 }
 
 function drawPort(g, showLock = true) {
@@ -1067,7 +1278,7 @@ function drawPort(g, showLock = true) {
   ctx.fillStyle = genColor(g); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.35, r * 0.35, r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  if (showLock && !g.open) {
+  if (showLock && !g.open && portReady(g)) {
     drawArt('icon_lock', x, y, r * 1.7, () => drawLockShape(ctx, x, y, r * 1.7));
     // Price just outside the main generator, toward the port tile.
     const fs = CONFIG.ui.cellPriceFontSize;

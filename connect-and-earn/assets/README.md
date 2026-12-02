@@ -9,7 +9,7 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `board_frame.webp` / `.png` | Wooden frame around the board (stretched) | ~700×800 |
 | `cell.webp` / `.png` | Empty tile | 104×104 |
 | `cell_booster.webp` / `.png` | Booster tile (×2 income for a line going through it) | 104×104 |
-| `main_generator.webp` / `.png` | Main generator in the middle, a big gray block (covers 2×2 tiles) | 224×224, transparent |
+| `main_generator.webp` / `.png` | Gray block, used only on boards with the 2×2 square shape (other shapes are drawn by the game) | 224×224, transparent |
 | `generator_1.webp` … `generator_6.webp` (or `.png`) | Generator 1 to 6, drawn awake. The game draws it see-through when its gate is locked | 104×104, transparent |
 | `icon_coin.webp` / `.png` | Coin icon (counter and prices) | 64×64, transparent |
 | `icon_lock.webp` / `.png` | Lock drawn on a generator whose gate isn't bought yet | 64×64, transparent |
