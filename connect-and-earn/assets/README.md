@@ -16,7 +16,7 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `icon_bridge.webp` / `.png` | Bridge icon in the tray button | 96×96, transparent |
 | `tray.webp` / `.png` | Bottom tray (stretched) | 720×184 |
 | `button_bridge.webp` / `.png` | Bridge button background (text drawn on top) | ~340×140 |
-| `button_map.webp` / `.png` | Map button background (text drawn on top) | ~340×140 |
+| `button_unlock.webp` / `.png` | Unlock button on locked boards (text drawn on top) | ~300×112 |
 | `Nunito-VariableFont_wght.ttf` (or `font.woff2` / `.woff` / `.ttf` / `.otf`) | Font for all game text | — |
 
 The lines (pipes) and the bridge jumps are drawn by the game in each generator's

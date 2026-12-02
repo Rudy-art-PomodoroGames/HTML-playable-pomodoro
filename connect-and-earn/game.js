@@ -5,12 +5,13 @@
 // to its pot: once connected, the pot earns coins every tick. Lines can't cross, unless you spend a
 // bridge (the line jumps over the other one). Buy gates to wake up the other
 // generators, level generators up, and route lines through ×2 booster tiles.
-// Boards sit on a world map. Coins unlock the boards next to the one you are on;
-// every unlocked board keeps earning, even when you are looking at another one.
+// The whole world is one big map of boards side by side: drag to look around.
+// Locked boards are grayed out; coins unlock a board next to one you own.
+// Every unlocked board keeps earning.
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 3;
+const BUILD = 4;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -21,7 +22,7 @@ const CONFIG = {
     cellSize: 48,           // size of one tile in pixels
     gap: 4,                 // space between tiles
     cellRadius: 10,         // rounded corners of the tiles
-    top: 90,                // distance from the top of the screen to the board
+    top: 90,                // top of the world view (boards scroll under the coin counter above it)
     framePadding: 10,       // wooden frame around the board
   },
 
@@ -54,13 +55,15 @@ const CONFIG = {
     costBoardMult: 12,      // bridge prices × this on each next board
   },
 
-  // World map of boards. You start in the middle and unlock boards next to the one you are on.
+  // The world: boards side by side. You start in the middle and unlock boards next to ones you own.
+  // A board's tier = its distance (in boards) from the start board; income and prices grow with it.
   world: {
-    cols: 5,                // map width, in boards
-    rows: 5,                // map height, in boards
+    cols: 5,                // world width, in boards
+    rows: 5,                // world height, in boards
+    spacing: 30,            // space between two boards, in pixels
     unlockBase: 20000,      // price of the 2nd board
     unlockMult: 15,         // each next board costs this much more
-    mapCellSize: 54,        // width of one board on the map, in pixels
+    lockedShade: 0.45,      // darkness of the gray over locked boards (0 = none, 1 = black)
   },
 
   port: {
@@ -101,7 +104,7 @@ const CONFIG = {
     trayFontSize: 14,
     traySmallFontSize: 12,
     buttonColor: '#7cc35a',
-    mapColor: '#ff9f43',
+    unlockColor: '#ff9f43',
     coreColor: '#8e959e',   // main generator block
     coreDarkColor: '#5f6670',
     coreRadius: 12,
@@ -146,27 +149,28 @@ const CONFIG_HELP = {
   'grid.cellSize': 'Size of one board tile, in pixels.',
   'grid.gap': 'Space between two tiles, in pixels.',
   'grid.cellRadius': 'Roundness of the tile corners, in pixels.',
-  'grid.top': 'Distance from the top of the screen to the board, in pixels.',
+  'grid.top': 'Top of the world view, in pixels. The start board is centered between this and the tray.',
   'grid.framePadding': 'Thickness of the wooden frame around the board, in pixels.',
   'income.base': 'Coins per tick earned by generator 1 at level 1, on board 1.',
   'income.perGeneratorMult': 'Each generator earns this much more than the previous one. 3 = generator 2 earns 3×, generator 3 earns 9×.',
   'income.tickSeconds': 'Coins are paid every this many seconds.',
   'income.boosterMult': 'Income × this for each booster tile a generator\'s line goes through. 2 = ×2, two boosters = ×4.',
-  'income.boardMult': 'Income × this on each board you unlock (board 2 pays ×this, board 3 ×this², …).',
+  'income.boardMult': 'Income × this per board of distance from the start board (next to it ×this, two away ×this², …).',
   gatePrices: 'Price to unlock the port of generator 1, 2, 3… on board 1 (tap the padlock or the pot). 0 = free, already open. Applies on Restart or to boards unlocked after the change.',
-  gatePriceBoardMult: 'Gate prices × this on each board you unlock.',
+  gatePriceBoardMult: 'Gate prices × this per board of distance from the start board.',
   'upgrade.levelMult': 'Generator income × this for each level. Tap a connected generator to level it up.',
   'upgrade.costSeconds': 'Level-up price = this many ticks of the generator\'s current income.',
   'upgrade.costMultPerLevel': 'Level-up price also × this for each level the generator already has.',
-  'bridge.startCount': 'Bridges each new board starts with.',
+  'bridge.startCount': 'Bridges you start with. Bridges work on any board. Applies on Restart.',
   'bridge.baseCost': 'Price of the first bridge on board 1.',
-  'bridge.costMultPerBuy': 'Each bridge bought on a board costs this much more than the previous one.',
-  'bridge.costBoardMult': 'Bridge prices × this on each board you unlock.',
-  'world.cols': 'Width of the world map, in boards. Applies on Restart.',
-  'world.rows': 'Height of the world map, in boards. Applies on Restart.',
-  'world.unlockBase': 'Price of the 2nd board you unlock. Open the Map and tap a board next to yours.',
+  'bridge.costMultPerBuy': 'Each bridge bought costs this much more than the previous one.',
+  'bridge.costBoardMult': 'Bridge prices × this per board of distance of your farthest unlocked board.',
+  'world.cols': 'Width of the world, in boards. Applies on Restart.',
+  'world.rows': 'Height of the world, in boards. Applies on Restart.',
+  'world.spacing': 'Space between two boards, in pixels.',
+  'world.unlockBase': 'Price of the 2nd board you unlock. Only boards next to one you own show the Unlock button.',
   'world.unlockMult': 'Each next board costs this much more than the previous one.',
-  'world.mapCellSize': 'Width of one board on the map, in pixels.',
+  'world.lockedShade': 'Darkness of the gray over locked boards. 0 = not grayed, 1 = black.',
   'port.radius': 'Size of the colored port dots on the main generator, × tile size.',
   'port.outline': 'Thickness of the dark edge around the port dots, in pixels.',
   'port.lockedOpacity': 'How visible a locked port dot is. 1 = solid.',
@@ -187,13 +191,13 @@ const CONFIG_HELP = {
   'ui.outlineWidth': 'Outline thickness compared to the text size.',
   'ui.coinFontSize': 'Text size of the coin counter.',
   'ui.coinIconSize': 'Size of the coin icon next to the counter.',
-  'ui.boardFontSize': 'Text size of "Board N" at the top right.',
+  'ui.boardFontSize': 'Text size of "Boards N/M" at the top right.',
   'ui.cellPriceFontSize': 'Text size of the prices under generators (gate price, level-up price).',
   'ui.trayHeight': 'Height of the bottom tray, in pixels.',
   'ui.trayFontSize': 'Text size of the first line in the tray buttons.',
   'ui.traySmallFontSize': 'Text size of the second line in the tray buttons (price).',
   'ui.buttonColor': 'Color of the drawn bridge button (not used once you load button art in 🎨).',
-  'ui.mapColor': 'Color of the drawn Map button.',
+  'ui.unlockColor': 'Color of the Unlock button on locked boards.',
   'ui.coreColor': 'Color of the main generator block (when it has no art).',
   'ui.coreDarkColor': 'Darker bottom edge of the main generator block.',
   'ui.coreRadius': 'Roundness of the main generator block corners, in pixels.',
@@ -213,8 +217,8 @@ for (const key of Object.keys(CONFIG.artScale)) {
 }
 
 // ---- Boards ------------------------------------------------------------------
-// Hand-made 6×7 layouts. The Nth board you unlock uses layout N (repeating);
-// prices and income keep growing with the board number. Coordinates are [column, row], from the top left.
+// Hand-made 6×7 layouts, spread over the world so neighbor boards never share a layout;
+// prices and income grow with the distance from the start board. Coordinates are [column, row], from the top left.
 // main = top-left tile of the 2×2 main generator.
 // generators: [pot column, pot row, port column, port row]. The port is the tile
 // just outside the main generator where that pot's line plugs in (the dot is
@@ -260,12 +264,15 @@ window.addEventListener('resize', fitCanvas);
 
 const state = {
   coins: 0,
-  boards: [],               // unlocked boards: { index, mc, mr, layout, generators, bridgesBought, bridgesOwned }
-  cur: null,                // board on screen
-  board: 0,                 // its index (0 = board 1, the order boards were unlocked)
+  boards: [],               // every board in the world: { mc, mr, tier, owned, layout, generators }
+  cur: null,                // board being drawn or touched (geometry helpers below use it)
+  board: 0,                 // its tier
   layout: null,             // its BOARDS entry
   generators: [],           // its generators: { id, bi, c, r, port, portMain, open, level, line: [{c, r}], from, connected, tickT }
-  mapOpen: false,
+  cam: { x: 0, y: 0 },      // world scroll, in pixels
+  pan: null,                // { x, y, cx, cy } while dragging the world
+  bridgesBought: 0,
+  bridgesOwned: 0,
   drag: null,               // { gen, moved } while drawing a line
   popups: [],
   press: null,
@@ -281,8 +288,12 @@ const rows = () => state.layout.rows;
 const step = () => CONFIG.grid.cellSize + CONFIG.grid.gap;
 const boardW = () => cols() * step() - CONFIG.grid.gap;
 const boardH = () => rows() * step() - CONFIG.grid.gap;
-const boardX = () => (W - boardW()) / 2;
-const boardY = () => CONFIG.grid.top;
+const pitchX = () => boardW() + CONFIG.grid.framePadding * 2 + CONFIG.world.spacing;
+const pitchY = () => boardH() + CONFIG.grid.framePadding * 2 + CONFIG.world.spacing;
+const boardX = () => state.cur.mc * pitchX() - state.cam.x;
+const boardY = () => state.cur.mr * pitchY() - state.cam.y;
+const viewTop = () => CONFIG.grid.top;
+const viewBottom = () => trayRect().y - 6;
 const cellX = (c) => boardX() + c * step();
 const cellY = (r) => boardY() + r * step();
 const cellCX = (c) => cellX(c) + CONFIG.grid.cellSize / 2;
@@ -324,9 +335,9 @@ const genAt = (c, r) => state.generators.find((g) => g.c === c && g.r === r);
 const isBooster = (c, r) => state.layout.boosters.some(([bc, br]) => bc === c && br === r);
 
 // Which lines go through each tile: key → [{ gen, i }]
-function occupancy() {
+function occupancy(gens = state.generators) {
   const map = new Map();
-  for (const g of state.generators) {
+  for (const g of gens) {
     g.line.forEach((cell, i) => {
       if (i === 0) return; // the generator's own tile
       const k = key(cell.c, cell.r);
@@ -336,8 +347,9 @@ function occupancy() {
   }
   return map;
 }
-const bridgesUsed = () => [...occupancy().values()].filter((list) => list.length > 1).length;
-const bridgesFree = () => state.cur.bridgesOwned - bridgesUsed();
+const bridgesUsed = () => state.boards.filter((b) => b.owned)
+  .reduce((t, b) => t + [...occupancy(b.generators).values()].filter((list) => list.length > 1).length, 0);
+const bridgesFree = () => state.bridgesOwned - bridgesUsed();
 
 // ---- Economy -------------------------------------------------------------------
 
@@ -365,7 +377,8 @@ const upgradeCost = (g) => {
   return Math.ceil(base * CONFIG.upgrade.costSeconds * Math.pow(CONFIG.upgrade.costMultPerLevel, g.level - 1));
 };
 const bridgeCost = () => Math.ceil(CONFIG.bridge.baseCost
-  * Math.pow(CONFIG.bridge.costMultPerBuy, state.cur.bridgesBought) * boardFactor(CONFIG.bridge.costBoardMult));
+  * Math.pow(CONFIG.bridge.costMultPerBuy, state.bridgesBought)
+  * boardFactor(CONFIG.bridge.costBoardMult, Math.max(0, ...state.boards.filter((b) => b.owned).map((b) => b.tier))));
 
 function fmt(n) {
   n = Math.floor(n);
@@ -380,55 +393,96 @@ function flash(text) { state.flash = text; state.flashT = 1.4; }
 
 // ---- Board setup ---------------------------------------------------------------
 
-// Create the board at map position (mc, mr). index = how many boards were unlocked before it.
-function makeBoard(index, mc, mr) {
-  const layout = BOARDS[index % BOARDS.length];
+// Create the board at world position (mc, mr). tier = distance from the start board (sc, sr).
+function makeBoard(mc, mr, sc, sr) {
+  const tier = Math.abs(mc - sc) + Math.abs(mr - sr);
+  const n = BOARDS.length;
+  const layout = BOARDS[(((mc + 2 * mr - sc - 2 * sr) % n) + n) % n];
   const boosters = new Set(layout.boosters.map(([c, r]) => key(c, r)));
   const generators = layout.generators.map(([c, r, pc, pr], id) => ({
-    id, bi: index, boosters, c, r, level: 1, line: [{ c, r }], from: 'pot', connected: false, tickT: 0, open: false,
+    id, bi: tier, boosters, c, r, level: 1, line: [{ c, r }], from: 'pot', connected: false, tickT: 0, open: false,
     port: { c: pc, r: pr }, portMain: mainNeighbor(pc, pr, layout),
   }));
   for (const g of generators) g.open = gatePrice(g) <= 0;
-  const b = { index, mc, mr, layout, generators, bridgesBought: 0, bridgesOwned: CONFIG.bridge.startCount };
-  state.boards.push(b);
-  return b;
+  return { mc, mr, tier, owned: false, layout, generators };
 }
 
-function enterBoard(b) {
+// Point the geometry helpers at board b.
+function use(b) {
   state.cur = b;
-  state.board = b.index;
+  if (!b) return;
+  state.board = b.tier;
   state.layout = b.layout;
   state.generators = b.generators;
-  state.drag = null;
-  state.popups = [];
+}
+
+function clampCam() {
+  const Wd = CONFIG.world, m = 40;
+  const worldW = Wd.cols * pitchX() - Wd.spacing, worldH = Wd.rows * pitchY() - Wd.spacing;
+  const vh = viewBottom() - viewTop();
+  const fit = (v, size, view, off) => (size + m * 2 <= view
+    ? (size - view) / 2 - off
+    : Math.max(-m - off, Math.min(size - view + m - off, v)));
+  state.cam.x = fit(state.cam.x, worldW, W, 0);
+  state.cam.y = fit(state.cam.y, worldH, vh, viewTop());
+}
+
+function centerOn(b) {
+  use(b);
+  state.cam.x = b.mc * pitchX() - (W - boardW()) / 2;
+  state.cam.y = b.mr * pitchY() - viewTop() - (viewBottom() - viewTop() - boardH()) / 2;
+  clampCam();
 }
 
 function restart() {
   state.coins = CONFIG.startCoins;
   state.flashT = 0;
+  state.drag = null;
+  state.pan = null;
+  state.popups = [];
+  state.bridgesBought = 0;
+  state.bridgesOwned = CONFIG.bridge.startCount;
+  const Wd = CONFIG.world, sc = Math.floor(Wd.cols / 2), sr = Math.floor(Wd.rows / 2);
   state.boards = [];
-  state.mapOpen = false;
-  enterBoard(makeBoard(0, Math.floor(CONFIG.world.cols / 2), Math.floor(CONFIG.world.rows / 2)));
+  for (let r = 0; r < Wd.rows; r++) for (let c = 0; c < Wd.cols; c++) state.boards.push(makeBoard(c, r, sc, sr));
+  const start = boardOnMap(sc, sr);
+  start.owned = true;
+  centerOn(start);
 }
 
-// ---- World map -------------------------------------------------------------------
+// ---- World -----------------------------------------------------------------------
 
 const boardOnMap = (c, r) => state.boards.find((b) => b.mc === c && b.mr === r);
-const unlockPrice = () => Math.round(CONFIG.world.unlockBase * Math.pow(CONFIG.world.unlockMult, state.boards.length - 1));
-// Only boards next to the one you are on can be bought.
-const canUnlock = (c, r) => c >= 0 && r >= 0 && c < CONFIG.world.cols && r < CONFIG.world.rows
-  && !boardOnMap(c, r) && Math.abs(c - state.cur.mc) + Math.abs(r - state.cur.mr) === 1;
-const boardIncome = (b) => b.generators.filter((g) => g.connected).reduce((t, g) => t + income(g), 0)
-  / Math.max(0.05, CONFIG.income.tickSeconds);
+const ownedCount = () => state.boards.filter((b) => b.owned).length;
+const unlockPrice = () => Math.round(CONFIG.world.unlockBase * Math.pow(CONFIG.world.unlockMult, ownedCount() - 1));
+// A locked board can be bought when it touches a board you own.
+const canUnlock = (b) => !b.owned && state.boards.some((o) => o.owned && Math.abs(o.mc - b.mc) + Math.abs(o.mr - b.mr) === 1);
 
-function tryUnlock(c, r) {
-  if (!canUnlock(c, r)) return;
+function tryUnlock(b) {
+  if (!canUnlock(b)) return;
   const price = unlockPrice();
   if (state.coins < price) { flash(`Need ${fmt(price)}`); return; }
   state.coins -= price;
-  enterBoard(makeBoard(state.boards.length, c, r));
-  state.mapOpen = false;
-  flash(`Board ${state.board + 1} unlocked!`);
+  b.owned = true;
+  flash('New board unlocked!');
+}
+
+// Board whose frame contains point p (screen), or null.
+function boardAtPoint(p) {
+  const fp = CONFIG.grid.framePadding;
+  const prev = state.cur;
+  let hit = null;
+  for (const b of state.boards) {
+    use(b);
+    if (p.x >= boardX() - fp && p.x <= boardX() + boardW() + fp && p.y >= boardY() - fp && p.y <= boardY() + boardH() + fp) { hit = b; break; }
+  }
+  use(prev);
+  return hit;
+}
+// Unlock button in the middle of a locked board (uses the current board).
+function unlockButtonRect() {
+  const w = 150, h = 56;
+  return { x: boardX() + (boardW() - w) / 2, y: boardY() + (boardH() - h) / 2, w, h };
 }
 
 // ---- Line drawing --------------------------------------------------------------
@@ -555,8 +609,8 @@ function buyBridge() {
   const cost = bridgeCost();
   if (state.coins < cost) { flash(`Need ${fmt(cost)}`); return; }
   state.coins -= cost;
-  state.cur.bridgesBought++;
-  state.cur.bridgesOwned++;
+  state.bridgesBought++;
+  state.bridgesOwned++;
 }
 
 // ---- Update --------------------------------------------------------------------
@@ -568,6 +622,7 @@ function update(dt) {
   if (state.paused) return;
   const tick = Math.max(0.05, CONFIG.income.tickSeconds);
   for (const b of state.boards) {
+    if (!b.owned) continue;
     for (const g of b.generators) {
       if (!g.connected) { g.tickT = 0; continue; }
       g.tickT += dt;
@@ -575,7 +630,7 @@ function update(dt) {
         g.tickT -= tick;
         const n = income(g);
         state.coins += n;
-        if (CONFIG.coinPopup.show && b === state.cur && !state.mapOpen) state.popups.push({ x: cellCX(g.c), y: cellY(g.r) + 4, text: `+${fmt(n)}`, t: 0 });
+        if (CONFIG.coinPopup.show) state.popups.push({ b, c: g.c, r: g.r, text: `+${fmt(n)}`, t: 0 });
       }
     }
   }
@@ -602,11 +657,23 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (isLoading() || state.paused) return;
-  if (state.mapOpen) { mapTap(p); return; }
   const btn = buttonAt(p);
   if (btn) {
     state.press = { key: btn, t: 0.12 };
-    if (btn === 'bridge') buyBridge(); else if (btn === 'map') state.mapOpen = true;
+    if (btn === 'bridge') buyBridge();
+    return;
+  }
+  if (p.y >= trayRect().y) return;
+  const startPan = () => { state.pan = { x: p.x, y: p.y, cx: state.cam.x, cy: state.cam.y }; canvas.setPointerCapture(e.pointerId); };
+  const b = p.y >= viewTop() - CONFIG.grid.framePadding ? boardAtPoint(p) : null;
+  if (!b) { startPan(); return; }
+  use(b);
+  if (!b.owned) {
+    const u = unlockButtonRect();
+    if (canUnlock(b) && p.x >= u.x && p.x <= u.x + u.w && p.y >= u.y && p.y <= u.y + u.h) {
+      state.press = { key: b, t: 0.12 };
+      tryUnlock(b);
+    } else startPan();
     return;
   }
   // A port dot on the main generator: buy it when locked, else draw from it.
@@ -618,7 +685,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const cell = cellAt(p);
-  if (!cell) return;
+  if (!cell) { startPan(); return; }
   const g = genAt(cell.c, cell.r);
   if (g) {
     if (!g.open) { tryOpenGate(g); return; }  // its port is locked: tapping the pot buys it too
@@ -631,16 +698,25 @@ canvas.addEventListener('pointerdown', (e) => {
   // Continue an unfinished line from its end.
   const owner = state.generators.find((o) => o.open && !o.connected && o.line.length > 1
     && o.line[o.line.length - 1].c === cell.c && o.line[o.line.length - 1].r === cell.r);
-  if (owner) { state.drag = { gen: owner, from: owner.from, moved: true }; canvas.setPointerCapture(e.pointerId); }
+  if (owner) { state.drag = { gen: owner, from: owner.from, moved: true }; canvas.setPointerCapture(e.pointerId); return; }
+  startPan(); // empty tile: drag the world
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (state.pan) {
+    const p = toCanvas(e);
+    state.cam.x = state.pan.cx - (p.x - state.pan.x);
+    state.cam.y = state.pan.cy - (p.y - state.pan.y);
+    clampCam();
+    return;
+  }
   if (!state.drag) return;
   e.preventDefault();
   dragTo(cellAt(toCanvas(e)));
 });
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+const endPointer = () => { state.pan = null; endDrag(); };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
 
 // ---- Assets --------------------------------------------------------------------
 
@@ -669,8 +745,8 @@ const ASSETS = [
     draw: (c, w, h) => drawTrayShape(c, 0, 0, w, h) },
   { key: 'button_bridge', label: 'Bridge button', size: '~340×140 (stretched; text drawn on top)',
     draw: (c, w, h) => drawButtonShape(c, 2, h * 0.2, w - 4, h * 0.6, CONFIG.ui.buttonColor) },
-  { key: 'button_map', label: 'Map button', size: '~340×140 (stretched; text drawn on top)',
-    draw: (c, w, h) => drawButtonShape(c, 2, h * 0.2, w - 4, h * 0.6, CONFIG.ui.mapColor) },
+  { key: 'button_unlock', label: 'Unlock button (locked boards)', size: '~300×112 (stretched; text drawn on top)',
+    draw: (c, w, h) => drawButtonShape(c, 2, h * 0.15, w - 4, h * 0.7, CONFIG.ui.unlockColor) },
 ];
 
 const art = (k) => (window.AssetPanel ? AssetPanel.image(k) : null);
@@ -868,7 +944,46 @@ function draw() {
   if (bg) ctx.drawImage(bg, 0, 0, W, H);
   else { ctx.fillStyle = CONFIG.ui.backgroundColor; ctx.fillRect(0, 0, W, H); }
 
-  // Frame
+  // World, clipped between the coin counter and the tray.
+  const top = viewTop() - CONFIG.grid.framePadding - 6;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, top, W, viewBottom() - top); ctx.clip();
+  const prev = state.cur;
+  const fp = CONFIG.grid.framePadding;
+  for (const b of state.boards) {
+    use(b);
+    if (boardX() + boardW() + fp < 0 || boardX() - fp > W || boardY() + boardH() + fp < top || boardY() - fp > viewBottom()) continue;
+    drawBoard(b);
+  }
+  // Coin popups
+  for (const p of state.popups) {
+    use(p.b);
+    const k = p.t / CONFIG.coinPopup.duration;
+    ctx.globalAlpha = Math.max(0, 1 - k * k);
+    outlinedText(p.text, cellCX(p.c), cellY(p.r) + 4 - CONFIG.coinPopup.rise * k, { size: CONFIG.coinPopup.fontSize, color: CONFIG.coinPopup.color, align: 'center', width: 3 });
+    ctx.globalAlpha = 1;
+  }
+  use(prev);
+  ctx.restore();
+
+  drawHud();
+  drawTray();
+
+  // First-time hint until the first connection.
+  const hintY = top - 12;
+  if (!state.boards.some((b) => b.generators.some((g) => g.connected)) && !state.drag && state.flashT <= 0) {
+    outlinedText('Connect each pot to its color on the gray block!', W / 2, hintY, { size: 13, align: 'center', width: 3 });
+  }
+  if (state.flashT > 0) {
+    ctx.globalAlpha = Math.min(1, state.flashT * 2);
+    outlinedText(state.flash, W / 2, hintY, { size: 18, align: 'center' });
+    ctx.globalAlpha = 1;
+  }
+  if (document.body.classList.contains('tools-on')) outlinedText(`build ${BUILD}`, W / 2, 54, { size: 9, align: 'center', width: 2 });
+}
+
+// One board of the world (the geometry helpers point at it).
+function drawBoard(b) {
   const fp = CONFIG.grid.framePadding;
   const frame = art('board_frame');
   const fx = boardX() - fp, fy = boardY() - fp, fw = boardW() + fp * 2, fh = boardH() + fp * 2;
@@ -888,25 +1003,21 @@ function draw() {
       }
     }
   }
-  // Main generator tile area
-  const [mc, mr] = state.layout.main;
-  ctx.fillStyle = CONFIG.ui.cellShadeColor;
-  roundRectPath(ctx, cellX(mc), cellY(mr), cs * 2 + CONFIG.grid.gap, cs * 2 + CONFIG.grid.gap, CONFIG.grid.cellRadius); ctx.fill();
-
-  drawLines();
+  if (b.owned) drawLines();
 
   // Main generator
+  const [mc, mr] = state.layout.main;
   const mx = cellX(mc) + cs + CONFIG.grid.gap / 2, my = cellY(mr) + cs + CONFIG.grid.gap / 2;
   drawArt('main_generator', mx, my, cs * 2 + CONFIG.grid.gap, () => drawMainShape(ctx, mx, my, cs + CONFIG.grid.gap / 2));
 
   // Ports on the main generator (locked ones show a padlock and their price)
-  for (const g of state.generators) drawPort(g);
+  for (const g of state.generators) drawPort(g, b.owned);
 
   // Generators
   for (const g of state.generators) {
     const x = cellCX(g.c), y = cellCY(g.r);
     ctx.save();
-    if (!g.open) ctx.globalAlpha = 0.45;
+    if (b.owned && !g.open) ctx.globalAlpha = 0.45;
     if (g.connected) { // soft glow
       ctx.fillStyle = 'rgba(255,240,160,0.55)';
       ctx.beginPath(); ctx.arc(x, y, cs * 0.5, 0, Math.PI * 2); ctx.fill();
@@ -914,6 +1025,7 @@ function draw() {
     drawArt(`generator_${(g.id % CONFIG.colors.length) + 1}`, x, y, cs,
       () => drawGeneratorShape(ctx, x, y, cs * 0.36, genColor(g), g.connected ? 'awake' : 'asleep'));
     ctx.restore();
+    if (!b.owned) continue;
     const fs = CONFIG.ui.cellPriceFontSize;
     if (!g.open) {
       drawArt('icon_lock', x, y - 4, cs * 0.4, () => drawLockShape(ctx, x, y - 4, cs * 0.4));
@@ -925,41 +1037,41 @@ function draw() {
     }
   }
 
-  // Coin popups
-  for (const p of state.popups) {
-    const k = p.t / CONFIG.coinPopup.duration;
-    ctx.globalAlpha = Math.max(0, 1 - k * k);
-    outlinedText(p.text, p.x, p.y - CONFIG.coinPopup.rise * k, { size: CONFIG.coinPopup.fontSize, color: CONFIG.coinPopup.color, align: 'center', width: 3 });
-    ctx.globalAlpha = 1;
+  if (!b.owned) {
+    // Grayed out; boards next to yours get an Unlock button.
+    ctx.fillStyle = `rgba(70,70,70,${CONFIG.world.lockedShade})`;
+    roundRectPath(ctx, fx, fy, fw, fh, 18); ctx.fill();
+    if (canUnlock(b)) {
+      const u = unlockButtonRect(), price = unlockPrice(), ok = state.coins >= price;
+      ctx.save();
+      if (state.press && state.press.key === b) {
+        const sc = CONFIG.ui.pressScale;
+        ctx.translate(u.x + u.w / 2, u.y + u.h / 2); ctx.scale(sc, sc); ctx.translate(-(u.x + u.w / 2), -(u.y + u.h / 2));
+      }
+      if (!ok) ctx.globalAlpha = CONFIG.ui.disabledOpacity;
+      const img = art('button_unlock');
+      if (img) ctx.drawImage(img, u.x, u.y, u.w, u.h); else drawButtonShape(ctx, u.x, u.y, u.w, u.h - 4, CONFIG.ui.unlockColor);
+      outlinedText('Unlock', u.x + u.w / 2, u.y + u.h * 0.34, { size: CONFIG.ui.trayFontSize, align: 'center' });
+      ctx.restore();
+      priceTag(u.x + u.w / 2, u.y + u.h * 0.68, price, ok);
+    } else {
+      const cx = boardX() + boardW() / 2, cy = boardY() + boardH() / 2;
+      drawArt('icon_lock', cx, cy, cs * 1.2, () => drawLockShape(ctx, cx, cy, cs * 1.2));
+    }
   }
-
-  drawHud();
-  drawTray();
-
-  // First-time hint until the first connection.
-  if (!state.generators.some((g) => g.connected) && !state.drag && state.flashT <= 0 && !state.mapOpen) {
-    outlinedText('Connect each pot to its color on the big one!', W / 2, boardY() - 26, { size: 13, align: 'center', width: 3 });
-  }
-  if (state.flashT > 0 && !state.mapOpen) {
-    ctx.globalAlpha = Math.min(1, state.flashT * 2);
-    outlinedText(state.flash, W / 2, boardY() - 26, { size: 18, align: 'center' });
-    ctx.globalAlpha = 1;
-  }
-  if (state.mapOpen) drawMap();
-  if (document.body.classList.contains('tools-on')) outlinedText(`build ${BUILD}`, W / 2, 54, { size: 9, align: 'center', width: 2 });
 }
 
-function drawPort(g) {
+function drawPort(g, showLock = true) {
   const P = CONFIG.port, cs = CONFIG.grid.cellSize;
   const { x, y } = portPos(g);
   const r = cs * P.radius;
   ctx.save();
-  if (!g.open) ctx.globalAlpha = P.lockedOpacity;
+  if (showLock && !g.open) ctx.globalAlpha = P.lockedOpacity;
   ctx.fillStyle = CONFIG.ui.outlineColor; ctx.beginPath(); ctx.arc(x, y, r + P.outline, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = genColor(g); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.35, r * 0.35, r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  if (!g.open) {
+  if (showLock && !g.open) {
     drawArt('icon_lock', x, y, r * 1.7, () => drawLockShape(ctx, x, y, r * 1.7));
     // Price just outside the main generator, toward the port tile.
     const fs = CONFIG.ui.cellPriceFontSize;
@@ -1008,8 +1120,9 @@ function drawHud() {
   const s = u.coinIconSize;
   drawArt('icon_coin', 14 + s / 2, y, s, () => drawCoinShape(ctx, 14 + s / 2, y, s * 0.42));
   outlinedText(fmt(state.coins), 14 + s + 6, y, { size: u.coinFontSize });
-  outlinedText(`Board ${state.board + 1}`, W - 14, y, { size: u.boardFontSize, align: 'right' });
-  const perSec = state.generators.filter((g) => g.connected).reduce((t, g) => t + income(g), 0) / Math.max(0.05, CONFIG.income.tickSeconds);
+  outlinedText(`Boards ${ownedCount()}/${state.boards.length}`, W - 14, y, { size: u.boardFontSize, align: 'right' });
+  const perSec = state.boards.filter((b) => b.owned).flatMap((b) => b.generators).filter((g) => g.connected)
+    .reduce((t, g) => t + income(g), 0) / Math.max(0.05, CONFIG.income.tickSeconds);
   outlinedText(`${fmt(perSec)}/s`, 14 + s + 6, y + 20, { size: 11, width: 2.5 });
 }
 
@@ -1025,7 +1138,6 @@ function buttonRects() {
   const bw = (t.w - pad * 3) / 2;
   return {
     bridge: { x: t.x + pad, y: t.y + pad, w: bw, h: bh },
-    map: { x: t.x + pad * 2 + bw, y: t.y + pad, w: bw, h: bh },
   };
 }
 function buttonAt(p) {
@@ -1066,64 +1178,8 @@ function drawTray() {
   };
   drawBtn('bridge', `Bridge ×${bridgesFree()}`, `Cost ${fmt(bridgeCost())}`, state.coins >= bridgeCost(), u.buttonColor,
     (x, y, s) => drawArt('icon_bridge', x, y, s, () => drawBridgeIconShape(ctx, x, y, s)));
-  const canBuy = state.boards.length < CONFIG.world.cols * CONFIG.world.rows;
-  drawBtn('map', 'Map', canBuy ? `New board ${fmt(unlockPrice())}` : 'All boards', !canBuy || state.coins >= unlockPrice(), u.mapColor);
-}
-
-// ---- Map overlay -----------------------------------------------------------------
-
-function mapRect() {
-  const Wd = CONFIG.world, cw = Math.min(Wd.mapCellSize, (W - 40) / Wd.cols), ch = cw * 7 / 6, gap = 6;
-  const gw = Wd.cols * (cw + gap) - gap, gh = Wd.rows * (ch + gap) - gap;
-  const x = (W - gw) / 2, y = Math.max(90, (H - gh) / 2 - 10);
-  return { x, y, cw, ch, gap, gw, gh };
-}
-function mapCellRect(c, r) {
-  const m = mapRect();
-  return { x: m.x + c * (m.cw + m.gap), y: m.y + r * (m.ch + m.gap), w: m.cw, h: m.ch };
-}
-
-function mapTap(p) {
-  const Wd = CONFIG.world;
-  for (let r = 0; r < Wd.rows; r++) for (let c = 0; c < Wd.cols; c++) {
-    const q = mapCellRect(c, r);
-    if (p.x < q.x || p.x > q.x + q.w || p.y < q.y || p.y > q.y + q.h) continue;
-    const b = boardOnMap(c, r);
-    if (b) { enterBoard(b); state.mapOpen = false; flash(`Board ${b.index + 1}`); }
-    else if (canUnlock(c, r)) tryUnlock(c, r);
-    return;
-  }
-  state.mapOpen = false; // tap outside the map closes it
-}
-
-function drawMap() {
-  const Wd = CONFIG.world, u = CONFIG.ui, m = mapRect();
-  ctx.fillStyle = 'rgba(40,25,10,0.6)'; ctx.fillRect(0, 0, W, H);
-  drawFrameShape(ctx, m.x - 12, m.y - 12, m.gw + 24, m.gh + 24);
-  outlinedText('Map', W / 2, m.y - 52, { size: 24, align: 'center' });
-  outlinedText('Tap a board next to yours to unlock it', W / 2, m.y - 27, { size: 12, align: 'center', width: 3 });
-  for (let r = 0; r < Wd.rows; r++) for (let c = 0; c < Wd.cols; c++) {
-    const q = mapCellRect(c, r), b = boardOnMap(c, r), cx = q.x + q.w / 2;
-    if (b) {
-      drawCellShape(ctx, q.x, q.y, q.w, q.h);
-      if (b === state.cur) { ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 4; roundRectPath(ctx, q.x - 2, q.y - 2, q.w + 4, q.h * 0.94 + 4, 10); ctx.stroke(); }
-      // tiny gray block in the middle, like the board
-      ctx.fillStyle = u.coreColor; roundRectPath(ctx, cx - q.w * 0.14, q.y + q.h * 0.3, q.w * 0.28, q.w * 0.28, 3); ctx.fill();
-      outlinedText(`${b.index + 1}`, cx, q.y + q.h * 0.17, { size: 13, align: 'center', width: 3 });
-      outlinedText(`${fmt(boardIncome(b))}/s`, cx, q.y + q.h * 0.78, { size: 10, align: 'center', width: 2.5 });
-    } else if (canUnlock(c, r)) {
-      ctx.save();
-      ctx.globalAlpha = 0.75; drawCellShape(ctx, q.x, q.y, q.w, q.h);
-      ctx.restore();
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = u.outlineColor; ctx.lineWidth = 2;
-      roundRectPath(ctx, q.x + 1, q.y + 1, q.w - 2, q.h * 0.94 - 2, 8); ctx.stroke(); ctx.setLineDash([]);
-      drawArt('icon_lock', cx, q.y + q.h * 0.36, q.w * 0.42, () => drawLockShape(ctx, cx, q.y + q.h * 0.36, q.w * 0.42));
-      priceTag(cx, q.y + q.h * 0.72, unlockPrice(), state.coins >= unlockPrice());
-    } else {
-      ctx.fillStyle = 'rgba(60,35,15,0.35)'; roundRectPath(ctx, q.x, q.y, q.w, q.h * 0.94, 8); ctx.fill();
-    }
-  }
-  outlinedText('Tap outside to close', W / 2, m.y + m.gh + 26, { size: 11, align: 'center', width: 2.5 });
+  const hx = r.bridge.x + r.bridge.w * 1.5 + 12;
+  outlinedText('Drag to explore', hx, t.y + t.h / 2 - 3, { size: u.traySmallFontSize, align: 'center' });
 }
 
 // ---- Loop ------------------------------------------------------------------------
@@ -1184,7 +1240,7 @@ if (window.CheatPanel) {
     cheats: [
       { label: '+1M coins', onClick: () => { state.coins += CONFIG.cheat.coinAmount; } },
       { label: 'Open all gates', onClick: () => { for (const g of state.generators) g.open = true; } },
-      { label: '+5 bridges', onClick: () => { state.cur.bridgesOwned += 5; } },
+      { label: '+5 bridges', onClick: () => { state.bridgesOwned += 5; } },
       { label: 'Connect all on this board', onClick: () => { for (const g of state.generators) { g.open = true; g.connected = true; } } },
     ],
   });
