@@ -32,6 +32,14 @@
     blinkEvery: 3.5,                       // seconds between blinks (0 = never)
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,                          // 0 = smile, 1 = wide open
+    faceMargin: 3,                         // how far around the eyes and mouth the flame reacts, in fire pixels
+    faceWake: 2.2,                         // how far that reaction trails upward above them (fire rises)
+    faceCalm: 0.75,                        // 0..1: how much calmer the flicker is around the face
+    facePart: 2,                           // how far the flame pattern is pushed aside around the face, in fire pixels
+    faceHeat: 28,                          // extra heat in the flame flowing around the face
+    biteFlare: 55,                         // how much the flame flares up on each bite
+    biteSquash: 0.08,                      // how much the body squashes on each bite (0.08 = 8%)
+    biteSparks: 6,                         // sparks thrown out of the mouth on each bite
     sparks: 6,
     glow: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
@@ -80,6 +88,10 @@
     for (const k of Object.keys(DEFAULTS)) if (!(k in cfg)) cfg[k] = Array.isArray(DEFAULTS[k]) ? DEFAULTS[k].slice() : DEFAULTS[k];
     let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, chewT = 0, sig = '';
+    let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
+    let openNow = 0, prevOpen = 0, flare = 0, squash = 0;
+    const burst = [];                               // sparks thrown out of the mouth: {x, y, vx, vy, life}
+    let lastMouth = [0, 0];
 
     // Rebuild everything that depends on size, shape or palette. Only runs when those change.
     function build() {
@@ -89,6 +101,8 @@
       octx = off.getContext('2d');
       img = octx.createImageData(W, H);
       px = new Uint32Array(img.data.buffer);
+      face = new Float32Array(W * H);
+      faceBox = null;
       n1 = makeNoise(NOISE, 8, cfg.seed);
       n2 = makeNoise(NOISE, 16, cfg.seed + 1);
 
@@ -172,21 +186,65 @@
         rowSway[y] = Math.round(Math.sin(t * cfg.swaySpeed + y * 0.22) * cfg.sway * up * up);
       }
 
+      // Face geometry (follows the sway at face height).
+      const faceY = cy, fs = rowSway[Math.max(0, Math.min(H - 1, Math.round(faceY)))];
+      const fx = W / 2 + fs;
+      let blink = 1;
+      if (cfg.blinkEvery > 0 && blinkT % cfg.blinkEvery < 0.14) blink = 0.15; // eyes almost shut for a moment
+      const eyeRx = cfg.eyeW * R, eyeRy = Math.max(0.6, cfg.eyeH * R * blink);
+      const ey = faceY + cfg.eyeY * R, eyeL = fx - cfg.eyeSpacing * R, eyeR = fx + cfg.eyeSpacing * R;
+      const open = Math.max(cfg.mouthOpen, openNow);
+      const my = faceY + cfg.mouthY * R;
+      const mRx = cfg.mouthW * R, mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
+      const holes = [[eyeL, ey, eyeRx, eyeRy], [eyeR, ey, eyeRx, eyeRy], [fx, my, mRx, mRy]];
+
+      // Face field: 1 right at the eyes and mouth, fading to 0 within faceMargin pixels,
+      // stretched upward by faceWake so the flame keeps flowing around them as it rises.
+      if (faceBox) for (let y = faceBox[1]; y <= faceBox[3]; y++) face.fill(0, y * W + faceBox[0], y * W + faceBox[2] + 1);
+      const m = Math.max(0.5, cfg.faceMargin), wake = Math.max(1, cfg.faceWake);
+      let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+      for (const [hx, hy, rx, ry] of holes) {
+        bx0 = Math.min(bx0, Math.floor(hx - rx - m)); bx1 = Math.max(bx1, Math.ceil(hx + rx + m));
+        by0 = Math.min(by0, Math.floor(hy - ry - m * wake)); by1 = Math.max(by1, Math.ceil(hy + ry + m));
+      }
+      bx0 = Math.max(0, bx0); by0 = Math.max(0, by0); bx1 = Math.min(W - 1, bx1); by1 = Math.min(H - 1, by1);
+      faceBox = [bx0, by0, bx1, by1];
+      for (let y = by0; y <= by1; y++) {
+        for (let x = bx0; x <= bx1; x++) {
+          let best = 0;
+          for (const [hx, hy, rx, ry] of holes) {
+            const ddx = (x + 0.5 - hx) / (rx + m);
+            const up = y + 0.5 < hy;
+            const ddy = (y + 0.5 - hy) / (ry + (up ? m * wake : m));
+            const e = 1 - Math.sqrt(ddx * ddx + ddy * ddy);
+            if (e > best) best = e;
+          }
+          face[y * W + x] = best > 1 ? 1 : best;
+        }
+      }
+
+      const calm = cfg.faceCalm, part = cfg.facePart, fheat = cfg.faceHeat;
+      const myRow = Math.round(my);
       for (let y = 0; y < H; y++) {
         const k = rowK[y], s = rowSway[y], row = y * W;
+        const fl = flare * (y <= myRow ? 1 : 0.35);          // a bite flares the flame, mostly above the mouth
         const ny1 = ((y + rise) & mask) * NOISE, ny2 = ((y + rise2) & mask) * NOISE;
         for (let x = 0; x < W; x++) {
           const bx = x - s;
           if (bx < 0 || bx >= W) { px[row + x] = 0; continue; }
-          const b = body[row + bx];
+          const b = body[row + bx] + fl;
           if (b < -25) { px[row + x] = 0; continue; } // outside: no detached bits, and skip the noise reads
-          const n = n1[ny1 + (x & mask)] * 0.62 + n2[ny2 + ((x + 21) & mask)] * 0.38; // 0..255
-          const flick = (n - 150) * k * 2.2;
+          const f = face[row + x];
+          // Near the face, the flame pattern is pushed aside so it parts around the eyes and mouth.
+          const nx = f > 0 ? x + (x < fx ? -1 : 1) * Math.round(f * part) : x;
+          const n = n1[ny1 + (nx & mask)] * 0.62 + n2[ny2 + ((nx + 21) & mask)] * 0.38; // 0..255
+          let flick = (n - 150) * k * 2.2;
+          if (f > 0) flick *= 1 - f * calm;                  // calmer, smoother flow around the face
           if (b + flick < 18) { px[row + x] = 0; continue; } // outside the flame this tick
           let v;
           if (b + flick < 46) v = 34;                        // thin dark outline at the flame's edge
           else {
-            v = tone[row + bx] + flick;
+            v = tone[row + bx] + flick + fl + f * fheat;
             v = v < 56 ? 56 : v > 255 ? 255 : v | 0;         // inside: red at the darkest, never the outline colour
           }
           px[row + x] = lut[v];
@@ -204,24 +262,22 @@
         }
       }
 
-      // Face: holes that follow the sway at face height.
-      const faceY = cy, fs = rowSway[Math.max(0, Math.min(H - 1, Math.round(faceY)))];
-      const fx = W / 2 + fs;
-      let blink = 1;
-      if (cfg.blinkEvery > 0) {
-        const p = blinkT % cfg.blinkEvery;
-        if (p < 0.14) blink = 0.15; // eyes almost shut for a moment
-      }
-      const eyeRx = cfg.eyeW * R, eyeRy = cfg.eyeH * R * blink;
-      const ey = faceY + cfg.eyeY * R;
-      hole(fx - cfg.eyeSpacing * R, ey, eyeRx, Math.max(0.6, eyeRy), false);
-      hole(fx + cfg.eyeSpacing * R, ey, eyeRx, Math.max(0.6, eyeRy), false);
+      // Face: the holes (fire not drawn there).
+      hole(eyeL, ey, eyeRx, eyeRy, false);
+      hole(eyeR, ey, eyeRx, eyeRy, false);
+      hole(fx, my, mRx, mRy, open < 0.25); // closed = smile (lower half only)
 
-      let open = cfg.mouthOpen;
-      if (chewT > 0) open = Math.max(open, Math.abs(Math.sin(chewT * 9)));
-      const my = faceY + cfg.mouthY * R;
-      const mRx = cfg.mouthW * R, mRy = cfg.mouthH * R * (1 + open * 2.2);
-      hole(fx, my, mRx, Math.max(0.6, mRy), open < 0.25); // closed = smile (lower half only)
+      // Bite sparks: thrown up out of the mouth, drawn in front of the fire.
+      const stepDt = 1 / Math.max(1, cfg.fps);
+      for (let i = burst.length - 1; i >= 0; i--) {
+        const sp = burst[i];
+        sp.life -= stepDt;
+        if (sp.life <= 0) { burst.splice(i, 1); continue; }
+        sp.x += sp.vx * stepDt; sp.y += sp.vy * stepDt; sp.vy += 40 * stepDt;
+        const xi = Math.round(sp.x), yi = Math.round(sp.y);
+        if (xi >= 0 && xi < W && yi >= 0 && yi < H) px[yi * W + xi] = lut[sp.life > 0.25 ? 255 : 200];
+      }
+      lastMouth = [fx, my - mRy];
 
       octx.putImageData(img, 0, 0);
       renderMs = renderMs * 0.9 + (performance.now() - t0) * 0.1; // smoothed cost of one fire update
@@ -231,6 +287,19 @@
       if (signature() !== sig) build();
       t += dt; blinkT += dt;
       if (chewT > 0) chewT = Math.max(0, chewT - dt);
+      // Chewing: the mouth opens and snaps shut. Each snap is a bite: flare, squash, sparks.
+      openNow = chewT > 0 ? Math.abs(Math.sin(chewT * 9)) : 0;
+      if (prevOpen > 0.5 && openNow < 0.2) {
+        flare = cfg.biteFlare;
+        squash = cfg.biteSquash;
+        for (let i = 0; i < cfg.biteSparks; i++) {
+          const a = hash(Math.floor(t * 1000) + i * 7) - 0.5;
+          burst.push({ x: lastMouth[0] + a * 3, y: lastMouth[1], vx: a * 34, vy: -36 - hash(i * 11 + Math.floor(t * 97)) * 22, life: 0.6 + hash(i * 3 + 1) * 0.35 });
+        }
+      }
+      prevOpen = openNow;
+      flare *= Math.exp(-dt * 7);
+      squash *= Math.exp(-dt * 9);
       acc += dt;
       const step = 1 / Math.max(1, cfg.fps);
       if (acc >= step) {
@@ -251,7 +320,9 @@
       }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(off, Math.round(x - w / 2), Math.round(y - h), w, h);
+      // Bite squash: wider and shorter for a moment, feet stay on the ground.
+      const sw = w * (1 + squash * 0.7), sh = h * (1 - squash);
+      ctx.drawImage(off, Math.round(x - sw / 2), Math.round(y - sh), Math.round(sw), Math.round(sh));
       ctx.imageSmoothingEnabled = smooth;
     }
 

@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 2;
+const BUILD = 3;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -23,6 +23,8 @@ const CONFIG = {
     blinkEvery: 3.5,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
+    faceMargin: 3, faceWake: 2.2, faceCalm: 0.75, facePart: 2, faceHeat: 28,
+    biteFlare: 55, biteSquash: 0.08, biteSparks: 6,
     sparks: 6,
     glow: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
@@ -54,6 +56,14 @@ const CONFIG_HELP = {
   'fire.mouthW': 'Mouth width, as a share of the body radius.',
   'fire.mouthH': 'Mouth height, as a share of the body radius.',
   'fire.mouthOpen': 'Resting mouth: 0 = smile, 1 = wide open.',
+  'fire.faceMargin': 'How far around the eyes and mouth the flame reacts to the face, in fire pixels.',
+  'fire.faceWake': 'How far that reaction trails upward above the eyes and mouth, as the flame rises past them.',
+  'fire.faceCalm': '0 to 1: how much calmer the flicker is around the face, so the flame flows smoothly around it.',
+  'fire.facePart': 'How far the flame pattern is pushed aside around the face, so it parts around the eyes and mouth. In fire pixels.',
+  'fire.faceHeat': 'Extra heat in the flame flowing around the face. Higher = brighter streams around the eyes and mouth.',
+  'fire.biteFlare': 'How much the flame flares up each time the mouth snaps shut while chewing.',
+  'fire.biteSquash': 'How much the body squashes on each bite. 0.08 = 8% shorter (and a bit wider).',
+  'fire.biteSparks': 'Sparks thrown out of the mouth on each bite.',
   'fire.sparks': 'Number of hot pixels rising off the flame.',
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
   'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
