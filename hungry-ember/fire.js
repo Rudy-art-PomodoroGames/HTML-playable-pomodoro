@@ -37,8 +37,10 @@
     faceCalm: 0.2,                         // 0..1: how much calmer the flicker is around the face
     facePart: 3,                           // how far the flame pattern is pushed aside around the face, in fire pixels
     faceHeat: -100,                        // heat of the flame flowing around the face (negative = cooler streaks, which show)
-    biteFlare: 55,                         // how much the flame flares up on each bite
-    biteSquash: 0.08,                      // how much the body squashes on each bite (0.08 = 8%)
+    biteFlare: 40,                         // how much the flame flares up on each bite
+    biteSquash: 0.25,                      // how much the fire squashes on each bite (0.25 = 25% shorter, a bit wider)
+    biteBounce: 0.8,                       // 0..1: how much it overshoots (stretches taller) when springing back
+    biteWhoosh: 40,                        // how much faster the flame pattern rises right after a bite
     biteSparks: 6,                         // sparks thrown out of the mouth on each bite
     sparks: 6,
     glow: 0.35,
@@ -89,7 +91,8 @@
     let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, chewT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
-    let openNow = 0, biteArmed = false, bites = 0, flare = 0, squash = 0;
+    let openNow = 0, biteArmed = false, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
+    let rowSrc, colSrc, colMid;                     // squash: which source row/column each output pixel reads; colMid: 1 in the middle, 0 at the sides
     const burst = [];                               // sparks thrown out of the mouth: {x, y, vx, vy, life}
     let lastMouth = [0, 0];
 
@@ -126,6 +129,10 @@
       // Per row: how strong the flicker is (more at the top, calmer at the base).
       rowK = new Float32Array(H);
       rowSway = new Int8Array(H);
+      rowSrc = new Int16Array(H);
+      colSrc = new Int16Array(W);
+      colMid = new Float32Array(W);
+      for (let x = 0; x < W; x++) colMid[x] = Math.max(0, 1 - Math.abs(x - (W / 2 - 0.5)) / (W * 0.32));
       for (let y = 0; y < H; y++) {
         const up = Math.max(0, Math.min(1, (cy - y) / (R * cfg.tipStretch)));
         rowK[y] = cfg.flicker * (0.35 + 0.7 * up);
@@ -177,7 +184,23 @@
     function render() {
       const t0 = performance.now();
       const R = cfg.bodyRadius * W, cy = H - 1 - R;
-      const rise = Math.floor(t * cfg.riseSpeed), rise2 = Math.floor(t * cfg.riseSpeed * 1.7);
+      const rise = Math.floor(scroll), rise2 = Math.floor(scroll * 1.7);
+
+      // Squash is computed, not a stretched image: each output pixel reads the fire from a
+      // squashed position (shorter and wider, feet on the ground), so the pixel grid stays crisp.
+      // Negative squash (the bounce back) makes it taller and narrower.
+      const sq = Math.max(-0.45, Math.min(0.85, squash));
+      const base = H - 1, mid = W / 2 - 0.5, wide = 1 + sq * 0.7;
+      for (let y = 0; y < H; y++) {
+        const src = Math.round(base - (base - y) / (1 - sq));
+        rowSrc[y] = src < 0 ? -1 : src;
+      }
+      for (let x = 0; x < W; x++) {
+        const src = Math.round(mid + (x - mid) / wide);
+        colSrc[x] = src < 0 || src >= W ? -1 : src;
+      }
+      const mapY = (v) => base - (base - v) * (1 - sq);  // source -> on screen, for the face
+      const mapX = (v) => mid + (v - mid) * wide;
       const mask = NOISE - 1;
 
       // Sideways sway per row, stronger toward the tip.
@@ -187,14 +210,14 @@
       }
 
       // Face geometry (follows the sway at face height).
-      const faceY = cy, fs = rowSway[Math.max(0, Math.min(H - 1, Math.round(faceY)))];
-      const fx = W / 2 + fs;
+      const faceY = cy, fs = rowSway[Math.max(0, Math.min(H - 1, Math.round(mapY(faceY))))];
+      const fx = mapX(W / 2) + fs;
       let blink = 1;
       if (cfg.blinkEvery > 0 && blinkT % cfg.blinkEvery < 0.14) blink = 0.15; // eyes almost shut for a moment
       const eyeRx = cfg.eyeW * R, eyeRy = Math.max(0.6, cfg.eyeH * R * blink);
-      const ey = faceY + cfg.eyeY * R, eyeL = fx - cfg.eyeSpacing * R, eyeR = fx + cfg.eyeSpacing * R;
+      const ey = mapY(faceY + cfg.eyeY * R), eyeL = fx - cfg.eyeSpacing * R * wide, eyeR = fx + cfg.eyeSpacing * R * wide;
       const open = Math.max(cfg.mouthOpen, openNow);
-      const my = faceY + cfg.mouthY * R;
+      const my = mapY(faceY + cfg.mouthY * R);
       const mRx = cfg.mouthW * R, mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
       const holes = [[eyeL, ey, eyeRx, eyeRy], [eyeR, ey, eyeRx, eyeRy], [fx, my, mRx, mRy]];
 
@@ -226,13 +249,16 @@
       const calm = cfg.faceCalm, part = cfg.facePart, fheat = cfg.faceHeat;
       const myRow = Math.round(my);
       for (let y = 0; y < H; y++) {
-        const k = rowK[y], s = rowSway[y], row = y * W;
+        const sy = rowSrc[y], s = rowSway[y], row = y * W;
+        if (sy < 0) { px.fill(0, row, row + W); continue; }    // above the squashed flame
+        const k = rowK[sy], srow = sy * W;
         const fl = flare * (y <= myRow ? 1 : 0.35);          // a bite flares the flame, mostly above the mouth
         const ny1 = ((y + rise) & mask) * NOISE, ny2 = ((y + rise2) & mask) * NOISE;
         for (let x = 0; x < W; x++) {
           const bx = x - s;
-          if (bx < 0 || bx >= W) { px[row + x] = 0; continue; }
-          const b = body[row + bx] + fl;
+          const cx2 = bx < 0 || bx >= W ? -1 : colSrc[bx];
+          if (cx2 < 0) { px[row + x] = 0; continue; }
+          const b = body[srow + cx2] + fl * colMid[x];  // the flare grows the flame up through the middle, not sideways
           if (b < -25) { px[row + x] = 0; continue; } // outside: no detached bits, and skip the noise reads
           const f = face[row + x];
           // Near the face, the flame pattern is pushed aside so it parts around the eyes and mouth.
@@ -244,7 +270,7 @@
           let v;
           if (b + flick < 46) v = 34;                        // thin dark outline at the flame's edge
           else {
-            v = tone[row + bx] + flick + fl + f * fheat;
+            v = tone[srow + cx2] + flick + fl + f * fheat;
             v = v < 56 ? 56 : v > 255 ? 255 : v | 0;         // inside: red at the darkest, never the outline colour
           }
           px[row + x] = lut[v];
@@ -297,6 +323,7 @@
         bites++;
         flare = cfg.biteFlare;
         squash = cfg.biteSquash;
+        squashVel = 0;
         for (let i = 0; i < cfg.biteSparks; i++) {
           const a = hash(Math.floor(t * 1000) + i * 7) - 0.5;
           burst.push({ x: lastMouth[0] + a * 3, y: lastMouth[1], vx: a * 34, vy: -36 - hash(i * 11 + Math.floor(t * 97)) * 22, life: 0.6 + hash(i * 3 + 1) * 0.35 });
@@ -304,7 +331,16 @@
       }
       if (chewT <= 0) biteArmed = false;
       flare *= Math.exp(-dt * 6);
-      squash *= Math.exp(-dt * 7);
+      // Spring back with an overshoot: squash, stretch taller, settle. Sub-stepped so it's
+      // stable at any frame rate.
+      const damp = 4 + (1 - Math.max(0, Math.min(1, cfg.biteBounce))) * 26;
+      for (let i = 0, n = Math.ceil(dt / 0.008); i < n; i++) {
+        const h = dt / n;
+        squashVel += (-260 * squash - damp * squashVel) * h;
+        squash += squashVel * h;
+      }
+      // The flame pattern rises at its normal speed, faster for a moment after a bite.
+      scroll += dt * (cfg.riseSpeed + cfg.biteWhoosh * (flare / Math.max(1, cfg.biteFlare)));
       acc += dt;
       const step = 1 / Math.max(1, cfg.fps);
       if (acc >= step) {
@@ -325,9 +361,7 @@
       }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
-      // Bite squash: wider and shorter for a moment, feet stay on the ground.
-      const sw = w * (1 + squash * 0.7), sh = h * (1 - squash);
-      ctx.drawImage(off, Math.round(x - sw / 2), Math.round(y - sh), Math.round(sw), Math.round(sh));
+      ctx.drawImage(off, Math.round(x - w / 2), Math.round(y - h), w, h);
       ctx.imageSmoothingEnabled = smooth;
     }
 
