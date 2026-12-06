@@ -46,6 +46,8 @@
     biteDrag: 6,                           // how fast they slow down (higher = stop sooner)
     biteLife: 0.7,                         // how long they live, in seconds
     biteSpread: 140,                       // width of the fan they pop in, in degrees (centred straight up)
+    popNoise: 260,                         // turbulence pushing the particles around (0 = straight paths)
+    popNoiseSize: 1,                       // size of the turbulence swirls (higher = smaller, twitchier swirls)
     popColor: '#ffd21f',                   // particle colour: saturated yellow, readable over the white core
     popEdge: '#b3330c',                    // dark orange edge trailing behind each particle
     sparks: 6,
@@ -330,6 +332,7 @@
             x: lastMouth[0] + (hash(seed + i * 5 + 2) - 0.5) * 2, y: lastMouth[1],
             vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
             age: 0, life: cfg.biteLife * (0.7 + hash(seed + i * 3 + 3) * 0.6),
+            nseed: Math.floor(hash(seed + i * 17 + 4) * NOISE),  // where this particle reads the noise
           });
         }
       }
@@ -342,6 +345,14 @@
         if (p.age >= p.life) { burst.splice(i, 1); continue; }
         p.vx *= drag; p.vy *= drag;
         p.vy += 12 * dt;                // a light pull down once they've slowed
+        // Turbulence: a smooth noise field (the fire's own tables) that drifts over time,
+        // so each particle curls and wobbles instead of flying straight.
+        if (cfg.popNoise) {
+          const nsz = cfg.popNoiseSize * 2, m = NOISE - 1;
+          const qx = (Math.floor(p.x * nsz + p.nseed) & m), qy = (Math.floor(p.y * nsz + t * 24) & m);
+          p.vx += ((n1[qy * NOISE + qx] - 128) / 128) * cfg.popNoise * dt;
+          p.vy += ((n2[((qy + 32) & m) * NOISE + qx] - 128) / 128) * cfg.popNoise * dt;
+        }
         p.x += p.vx * dt; p.y += p.vy * dt;
       }
       flare *= Math.exp(-dt * 6);
@@ -405,6 +416,7 @@
       get bites() { return bites; },
       get squash() { return squash; },
       get particles() { return burst.length; },
+      get particleList() { return burst; },   // read-only use (debug, tests)
     };
   }
 

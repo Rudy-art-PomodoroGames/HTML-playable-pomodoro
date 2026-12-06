@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 6;
+const BUILD = 7;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -25,7 +25,7 @@ const CONFIG = {
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
     biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40, biteSparks: 14,
-    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popColor: '#ffd21f', popEdge: '#b3330c',
+    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffd21f', popEdge: '#b3330c',
     sparks: 6,
     glow: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
@@ -71,6 +71,8 @@ const CONFIG_HELP = {
   'fire.biteDrag': 'How fast the bite particles slow down. Higher = they stop sooner, closer to the mouth.',
   'fire.biteLife': 'How long the bite particles live, in seconds (each one varies a little).',
   'fire.biteSpread': 'Width of the fan the particles pop in, in degrees, centred straight up. 360 = all around.',
+  'fire.popNoise': 'Turbulence pushing the bite particles around, so their paths curl and wobble. 0 = straight paths.',
+  'fire.popNoiseSize': 'Size of the turbulence swirls. Higher = smaller, twitchier swirls; lower = big lazy curves.',
   'fire.popColor': 'Colour of the bite particles. A saturated yellow stays readable over the white-hot core.',
   'fire.popEdge': 'Dark edge colour around and behind each particle, so it stands out from the fire.',
   'fire.sparks': 'Number of hot pixels rising off the flame.',
