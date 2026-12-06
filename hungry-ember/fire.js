@@ -41,6 +41,9 @@
     biteSquash: 0.25,                      // how much the fire squashes on each bite (0.25 = 25% shorter, a bit wider)
     biteBounce: 0.8,                       // 0..1: how much it overshoots (stretches taller) when springing back
     biteWhoosh: 40,                        // how much faster the flame pattern rises right after a bite
+    chewsMin: 2, chewsMax: 3,             // after the bite(s): this many chews, mouth only
+    chewTime: 0.24,                        // seconds per chew
+    chewOpen: 0.45,                        // how wide the mouth opens when chewing (0..1)
     biteSparks: 14,                        // particles popping out of the mouth on each bite
     biteSpeed: 230,                        // their starting speed, in fire pixels per second
     biteDrag: 6,                           // how fast they slow down (higher = stop sooner)
@@ -101,6 +104,7 @@
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
+    let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
     let rowSrc, colSrc, colMid;                     // squash: which source row/column each output pixel reads; colMid: 1 in the middle, 0 at the sides
     const burst = [];                               // particles popped out of the mouth: {x, y, vx, vy, age, life}
     let lastMouth = [0, 0];
@@ -319,11 +323,20 @@
           bitesLeft--;
           cycleT = 0;
           if (bitesLeft > 0) bite();
+          else {
+            // Done biting: chew a few times, mouth only. 2 or 3 (chewsMin..chewsMax), varies per feed.
+            const lo = Math.max(0, Math.round(cfg.chewsMin)), hi = Math.max(lo, Math.round(cfg.chewsMax));
+            chewsLeft = lo + Math.floor(hash(bites * 7919 + 13) * (hi - lo + 1));
+            chewPhase = 0;
+          }
         }
+      } else if (chewsLeft > 0) {
+        chewPhase += dt;
+        if (chewPhase >= cfg.chewTime) { chewsLeft--; chewPhase = 0; }
       }
-      openNow = bitesLeft > 0
-        ? (cycleT < OPEN_T ? cycleT / OPEN_T : Math.max(0, 1 - (cycleT - OPEN_T) / CLOSE_T))
-        : 0;
+      if (bitesLeft > 0) openNow = cycleT < OPEN_T ? cycleT / OPEN_T : Math.max(0, 1 - (cycleT - OPEN_T) / CLOSE_T);
+      else if (chewsLeft > 0) openNow = Math.sin(Math.PI * chewPhase / Math.max(0.05, cfg.chewTime)) * cfg.chewOpen;
+      else openNow = 0;
       // Bite particles move every screen frame (smooth), with drag: fast at first, then slowing down.
       updateParticles(dt);
       flare *= Math.exp(-dt * 6);
@@ -433,6 +446,7 @@
       chew(seconds = 1.2) {
         bitesLeft = Math.max(1, Math.round(seconds / CYCLE_T));
         cycleT = 0;
+        chewsLeft = 0;  // a new tap interrupts the chewing
         bite();
       },
       get pixels() { return W * H; },
@@ -440,6 +454,8 @@
       get bites() { return bites; },
       get squash() { return squash; },
       get particles() { return burst.length; },
+      get chewing() { return chewsLeft; },
+      get mouth() { return openNow; },
       get particleList() { return burst; },   // read-only use (debug, tests)
     };
   }

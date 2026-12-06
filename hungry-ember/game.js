@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 9;
+const BUILD = 10;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -24,7 +24,9 @@ const CONFIG = {
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
-    biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40, biteSparks: 14,
+    biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40,
+    chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
+    biteSparks: 14,
     biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffd21f', popEdge: '#b3330c',
     sparks: 6,
     glow: 0.35,
@@ -66,6 +68,10 @@ const CONFIG_HELP = {
   'fire.biteSquash': 'How much the fire squashes on each bite. 0.25 = 25% shorter and a bit wider. The fire is recomputed squashed (feet on the ground, face moving with it), not stretched.',
   'fire.biteBounce': '0 to 1: how much it overshoots when springing back from a bite (stretching taller before settling). 0 = no overshoot.',
   'fire.biteWhoosh': 'How much faster the flame pattern rises right after a bite, like a whoosh.',
+  'fire.chewsMin': 'After the bite, the fire chews (mouth only) at least this many times.',
+  'fire.chewsMax': 'After the bite, the fire chews at most this many times. Each feed picks a number between min and max.',
+  'fire.chewTime': 'How long one chew takes, in seconds.',
+  'fire.chewOpen': 'How wide the mouth opens when chewing, from 0 (closed) to 1 (as wide as the bite).',
   'fire.biteSparks': 'Number of particles popping out of the mouth on each bite.',
   'fire.biteSpeed': 'Starting speed of the bite particles, in fire pixels per second. They start fast and slow down.',
   'fire.biteDrag': 'How fast the bite particles slow down. Higher = they stop sooner, closer to the mouth.',
