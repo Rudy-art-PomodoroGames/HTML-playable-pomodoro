@@ -33,10 +33,10 @@
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,                          // 0 = smile, 1 = wide open
     faceMargin: 3,                         // how far around the eyes and mouth the flame reacts, in fire pixels
-    faceWake: 2.2,                         // how far that reaction trails upward above them (fire rises)
-    faceCalm: 0.75,                        // 0..1: how much calmer the flicker is around the face
-    facePart: 2,                           // how far the flame pattern is pushed aside around the face, in fire pixels
-    faceHeat: 28,                          // extra heat in the flame flowing around the face
+    faceWake: 3.5,                         // how far that reaction trails upward above them (fire rises)
+    faceCalm: 0.2,                         // 0..1: how much calmer the flicker is around the face
+    facePart: 3,                           // how far the flame pattern is pushed aside around the face, in fire pixels
+    faceHeat: -100,                        // heat of the flame flowing around the face (negative = cooler streaks, which show)
     biteFlare: 55,                         // how much the flame flares up on each bite
     biteSquash: 0.08,                      // how much the body squashes on each bite (0.08 = 8%)
     biteSparks: 6,                         // sparks thrown out of the mouth on each bite
@@ -89,7 +89,7 @@
     let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, chewT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
-    let openNow = 0, prevOpen = 0, flare = 0, squash = 0;
+    let openNow = 0, biteArmed = false, bites = 0, flare = 0, squash = 0;
     const burst = [];                               // sparks thrown out of the mouth: {x, y, vx, vy, life}
     let lastMouth = [0, 0];
 
@@ -289,7 +289,12 @@
       if (chewT > 0) chewT = Math.max(0, chewT - dt);
       // Chewing: the mouth opens and snaps shut. Each snap is a bite: flare, squash, sparks.
       openNow = chewT > 0 ? Math.abs(Math.sin(chewT * 9)) : 0;
-      if (prevOpen > 0.5 && openNow < 0.2) {
+      // Works at any frame rate: the mouth "arms" when it opens wide, and the bite fires
+      // the first frame it is nearly shut again.
+      if (openNow > 0.5) biteArmed = true;
+      if (biteArmed && openNow < 0.2) {
+        biteArmed = false;
+        bites++;
         flare = cfg.biteFlare;
         squash = cfg.biteSquash;
         for (let i = 0; i < cfg.biteSparks; i++) {
@@ -297,9 +302,9 @@
           burst.push({ x: lastMouth[0] + a * 3, y: lastMouth[1], vx: a * 34, vy: -36 - hash(i * 11 + Math.floor(t * 97)) * 22, life: 0.6 + hash(i * 3 + 1) * 0.35 });
         }
       }
-      prevOpen = openNow;
-      flare *= Math.exp(-dt * 7);
-      squash *= Math.exp(-dt * 9);
+      if (chewT <= 0) biteArmed = false;
+      flare *= Math.exp(-dt * 6);
+      squash *= Math.exp(-dt * 7);
       acc += dt;
       const step = 1 / Math.max(1, cfg.fps);
       if (acc >= step) {
@@ -333,6 +338,8 @@
       chew(seconds = 1.2) { chewT = seconds; },
       get pixels() { return W * H; },
       get renderMs() { return renderMs; },
+      get bites() { return bites; },
+      get squash() { return squash; },
     };
   }
 

@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 3;
+const BUILD = 4;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -23,7 +23,7 @@ const CONFIG = {
     blinkEvery: 3.5,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
-    faceMargin: 3, faceWake: 2.2, faceCalm: 0.75, facePart: 2, faceHeat: 28,
+    faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
     biteFlare: 55, biteSquash: 0.08, biteSparks: 6,
     sparks: 6,
     glow: 0.35,
@@ -60,7 +60,7 @@ const CONFIG_HELP = {
   'fire.faceWake': 'How far that reaction trails upward above the eyes and mouth, as the flame rises past them.',
   'fire.faceCalm': '0 to 1: how much calmer the flicker is around the face, so the flame flows smoothly around it.',
   'fire.facePart': 'How far the flame pattern is pushed aside around the face, so it parts around the eyes and mouth. In fire pixels.',
-  'fire.faceHeat': 'Extra heat in the flame flowing around the face. Higher = brighter streams around the eyes and mouth.',
+  'fire.faceHeat': 'Heat of the flame flowing around the face. Negative = cooler orange/red streaks wrapping the eyes and mouth (this is what makes the flow visible); -60 light, -100 medium, -150 strong. 0 = off.',
   'fire.biteFlare': 'How much the flame flares up each time the mouth snaps shut while chewing.',
   'fire.biteSquash': 'How much the body squashes on each bite. 0.08 = 8% shorter (and a bit wider).',
   'fire.biteSparks': 'Sparks thrown out of the mouth on each bite.',
