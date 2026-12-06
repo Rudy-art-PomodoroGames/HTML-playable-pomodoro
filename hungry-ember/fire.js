@@ -97,9 +97,10 @@
     const cfg = userCfg || {};
     for (const k of Object.keys(DEFAULTS)) if (!(k in cfg)) cfg[k] = Array.isArray(DEFAULTS[k]) ? DEFAULTS[k].slice() : DEFAULTS[k];
     let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
-    let n1, n2, t = 0, acc = 0, blinkT = 0, chewT = 0, sig = '';
+    let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
-    let openNow = 0, biteArmed = false, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
+    let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
+    const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let rowSrc, colSrc, colMid;                     // squash: which source row/column each output pixel reads; colMid: 1 in the middle, 0 at the sides
     const burst = [];                               // particles popped out of the mouth: {x, y, vx, vy, age, life}
     let lastMouth = [0, 0];
@@ -310,14 +311,37 @@
     function update(dt) {
       if (signature() !== sig) build();
       t += dt; blinkT += dt;
-      if (chewT > 0) chewT = Math.max(0, chewT - dt);
-      // Chewing: the mouth opens and snaps shut. Each snap is a bite: flare, squash, sparks.
-      openNow = chewT > 0 ? Math.abs(Math.sin(chewT * 9)) : 0;
-      // Works at any frame rate: the mouth "arms" when it opens wide, and the bite fires
-      // the first frame it is nearly shut again.
-      if (openNow > 0.5) biteArmed = true;
-      if (biteArmed && openNow < 0.2) {
-        biteArmed = false;
+      // Chewing: each bite snaps the mouth wide open (and fires the bite right then: squash,
+      // flare, particles), then the mouth closes. The next bite, if any, starts when it's shut.
+      if (bitesLeft > 0) {
+        cycleT += dt;
+        if (cycleT >= CYCLE_T) {
+          bitesLeft--;
+          cycleT = 0;
+          if (bitesLeft > 0) bite();
+        }
+      }
+      openNow = bitesLeft > 0
+        ? (cycleT < OPEN_T ? cycleT / OPEN_T : Math.max(0, 1 - (cycleT - OPEN_T) / CLOSE_T))
+        : 0;
+      // Bite particles move every screen frame (smooth), with drag: fast at first, then slowing down.
+      updateParticles(dt);
+      flare *= Math.exp(-dt * 6);
+      springSquash(dt);
+      // The flame pattern rises at its normal speed, faster for a moment after a bite.
+      scroll += dt * (cfg.riseSpeed + cfg.biteWhoosh * (flare / Math.max(1, cfg.biteFlare)));
+      acc += dt;
+      const step = 1 / Math.max(1, cfg.fps);
+      if (acc >= step) {
+        acc %= step;
+        render();
+      }
+    }
+
+    // One bite: squash, flare, and a pop of particles out of the mouth.
+    function bite() {
+      acc = 1 / Math.max(1, cfg.fps);   // redraw the fire on the very next frame, so the tap feels instant
+      {
         bites++;
         flare = cfg.biteFlare;
         squash = cfg.biteSquash;
@@ -336,8 +360,9 @@
           });
         }
       }
-      if (chewT <= 0) biteArmed = false;
-      // Bite particles move every screen frame (smooth), with drag: fast at first, then slowing down.
+    }
+
+    function updateParticles(dt) {
       const drag = Math.exp(-cfg.biteDrag * dt);
       for (let i = burst.length - 1; i >= 0; i--) {
         const p = burst[i];
@@ -355,22 +380,16 @@
         }
         p.x += p.vx * dt; p.y += p.vy * dt;
       }
-      flare *= Math.exp(-dt * 6);
-      // Spring back with an overshoot: squash, stretch taller, settle. Sub-stepped so it's
-      // stable at any frame rate.
+    }
+
+    // Spring back with an overshoot: squash, stretch taller, settle. Sub-stepped so it's
+    // stable at any frame rate.
+    function springSquash(dt) {
       const damp = 4 + (1 - Math.max(0, Math.min(1, cfg.biteBounce))) * 26;
       for (let i = 0, n = Math.ceil(dt / 0.008); i < n; i++) {
         const h = dt / n;
         squashVel += (-260 * squash - damp * squashVel) * h;
         squash += squashVel * h;
-      }
-      // The flame pattern rises at its normal speed, faster for a moment after a bite.
-      scroll += dt * (cfg.riseSpeed + cfg.biteWhoosh * (flare / Math.max(1, cfg.biteFlare)));
-      acc += dt;
-      const step = 1 / Math.max(1, cfg.fps);
-      if (acc >= step) {
-        acc %= step;
-        render();
       }
     }
 
@@ -410,7 +429,12 @@
     render();
     return {
       cfg, update, draw,
-      chew(seconds = 1.2) { chewT = seconds; },
+      // Feed: bites right away on the tap, then keeps biting for the given time (one bite per 0.33 s).
+      chew(seconds = 1.2) {
+        bitesLeft = Math.max(1, Math.round(seconds / CYCLE_T));
+        cycleT = 0;
+        bite();
+      },
       get pixels() { return W * H; },
       get renderMs() { return renderMs; },
       get bites() { return bites; },

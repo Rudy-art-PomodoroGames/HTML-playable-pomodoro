@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 8;
+const BUILD = 9;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -79,7 +79,7 @@ const CONFIG_HELP = {
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
   'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
-  chewSeconds: 'How long the fire chews after a tap.',
+  chewSeconds: 'How long the fire chews after a tap. Each bite takes about 0.33 s, and the first one happens right on the tap: 0.33 = 1 bite, 1 = 3 bites.',
   background: 'Background color behind the fire.',
   showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
 };
