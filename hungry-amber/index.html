@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Hungry Ember</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #0b0809; font-family: system-ui, sans-serif; color: #f3e6d8; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    :root { --w: min(calc(100vw - 32px), calc((100vh - 40px) * 0.643)); }
+    @supports (height: 100dvh) { :root { --w: min(calc(100vw - 32px), calc((100dvh - 40px) * 0.643)); } }
+    .stage { position: relative; width: var(--w); }
+    canvas { display: block; width: 100%; height: auto; border-radius: 12px; touch-action: none;
+      -webkit-user-select: none; user-select: none; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="game" width="360" height="560"></canvas>
+  </div>
+  <script src="../shared/settings-panel.js?v=1"></script>
+  <script src="fire.js?v=1"></script>
+  <script src="game.js?v=1"></script>
+</body>
+</html>

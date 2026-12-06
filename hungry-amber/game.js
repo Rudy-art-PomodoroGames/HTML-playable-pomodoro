@@ -1,0 +1,129 @@
+// Hungry Ember — fire character test.
+// Shows the procedural pixel fire (fire.js) with its eyes and mouth, how much it
+// costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
+
+// Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
+const BUILD = 1;
+
+// ---- Tunable values -------------------------------------------------------
+
+const CONFIG = {
+  fire: {
+    width: 36, height: 48,
+    pixelScale: 6,
+    fps: 20,
+    bodyRadius: 0.34,
+    tipStretch: 2.4,
+    coreLow: 1.0,
+    flicker: 0.55,
+    riseSpeed: 16,
+    sway: 1.6,
+    swaySpeed: 2.6,
+    eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
+    blinkEvery: 3.5,
+    mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
+    mouthOpen: 0,
+    sparks: 6,
+    glow: 0.35,
+    palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
+    seed: 7,
+  },
+  chewSeconds: 1.2,
+  background: '#16100f',
+  showStats: true,
+};
+
+const CONFIG_HELP = {
+  'fire.width': 'Fire grid width, in fire pixels. Smaller = chunkier pixels and cheaper. Applies right away.',
+  'fire.height': 'Fire grid height, in fire pixels. Applies right away.',
+  'fire.pixelScale': 'How big one fire pixel is on screen. 6 = each fire pixel covers 6×6 game units.',
+  'fire.fps': 'How many times per second the fire is recomputed. 12–20 looks right for pixel art and saves battery.',
+  'fire.bodyRadius': 'Size of the round body, as a share of the grid width.',
+  'fire.tipStretch': 'How tall the flame rises above the body. 1 = round blob, 2+ = tall flame.',
+  'fire.coreLow': 'Moves the white-hot core down toward the base of the flame, away from the face. 0 = centred on the face.',
+  'fire.flicker': 'How much the moving noise eats into the flame. Higher = wilder, more licks breaking off.',
+  'fire.riseSpeed': 'How fast the flame pattern climbs, in fire pixels per second.',
+  'fire.sway': 'How far the top of the flame wobbles sideways, in fire pixels.',
+  'fire.swaySpeed': 'How fast the flame wobbles.',
+  'fire.eyeSpacing': 'Distance of each eye from the centre, as a share of the body radius.',
+  'fire.eyeY': 'Eye height: negative = higher, positive = lower, as a share of the body radius.',
+  'fire.eyeW': 'Eye width, as a share of the body radius.',
+  'fire.eyeH': 'Eye height, as a share of the body radius.',
+  'fire.blinkEvery': 'Seconds between blinks. 0 = never blinks.',
+  'fire.mouthY': 'Mouth height below the eyes, as a share of the body radius.',
+  'fire.mouthW': 'Mouth width, as a share of the body radius.',
+  'fire.mouthH': 'Mouth height, as a share of the body radius.',
+  'fire.mouthOpen': 'Resting mouth: 0 = smile, 1 = wide open.',
+  'fire.sparks': 'Number of hot pixels rising off the flame.',
+  'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
+  'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
+  'fire.seed': 'Changes the flame pattern without changing its style.',
+  chewSeconds: 'How long the fire chews after a tap.',
+  background: 'Background color behind the fire.',
+  showStats: 'Show the fire\'s cost per update (milliseconds) and its grid size.',
+};
+
+// ---- Setup -------------------------------------------------------------------
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+
+if (window.SettingsPanel) {
+  SettingsPanel.init({
+    config: CONFIG,
+    storageKey: 'hungry-ember.config',
+    help: CONFIG_HELP,
+    mount: canvas.parentElement,
+    onRestart: () => {},
+  });
+}
+
+const fire = EmberFire.create(CONFIG.fire);
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  fire.chew(CONFIG.chewSeconds);
+});
+
+// ---- Loop --------------------------------------------------------------------
+
+let last = performance.now();
+function frame() {
+  const now = performance.now();
+  const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
+  last = now;
+
+  fire.update(dt);
+
+  ctx.fillStyle = CONFIG.background;
+  ctx.fillRect(0, 0, W, H);
+  // Ground shadow under the fire.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(W / 2, H * 0.72, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  fire.draw(ctx, W / 2, H * 0.72);
+
+  ctx.fillStyle = 'rgba(243,230,216,0.75)';
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Tap to feed', W / 2, H - 40);
+  if (CONFIG.showStats) {
+    ctx.textAlign = 'left';
+    ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 24);
+    ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 42);
+  }
+  ctx.globalAlpha = 0.4;
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
+  ctx.globalAlpha = 1;
+
+  requestAnimationFrame(frame);
+}
+
+window.CONFIG = CONFIG;
+window.fire = fire;
+requestAnimationFrame(frame);
