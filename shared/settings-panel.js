@@ -66,6 +66,9 @@
       border: 1px solid #3d5a43; background: #0f1a12; color: #e8f5ea; }
     .sp-row input[type=color] { width: 48px; height: 30px; border: 0; background: none; padding: 0; }
     .sp-num { display: flex; align-items: center; gap: 4px; flex: none; }
+    .sp-slide { display: flex; align-items: center; gap: 8px; flex: none; }
+    .sp-slide input[type=range] { width: 130px; accent-color: #7bd389; height: 28px; }
+    .sp-slide output { min-width: 40px; text-align: right; font: 600 14px system-ui, sans-serif; color: #e8f5ea; }
     .sp-num input[type=number] { width: 64px; text-align: center; }
     .sp-num button { width: 34px; height: 34px; flex: none; border: 0; border-radius: 8px; background: #2a3a2e; color: #e8f5ea;
       font: 700 18px system-ui, sans-serif; line-height: 1; padding: 0; cursor: pointer; touch-action: manipulation;
@@ -92,7 +95,8 @@
   `;
 
   // help: { 'path.to.value': 'what it does' }. Tapping a setting's name shows it.
-  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [] }) {
+  // sliders: { 'path.to.value': [min, max, step] } shows those numbers as a slider instead of − / +.
+  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [], sliders = {} }) {
     const defaults = clone(config);
     assignIn(config, load(storageKey));
     // Lets other panels (e.g. 🎨 font weight) change a value and keep it saved.
@@ -204,7 +208,10 @@
       });
 
       markChanged();
-      row.append(label, input.type === 'number' ? stepper(obj, def, key, input, markChanged) : input);
+      let control = input;
+      if (input.type === 'number' && sliders[path]) control = slider(obj, key, sliders[path], markChanged);
+      else if (input.type === 'number') control = stepper(obj, def, key, input, markChanged);
+      row.append(label, control);
       body.appendChild(row);
     }
 
@@ -215,6 +222,27 @@
       if (Number.isInteger(d)) return Math.abs(d) >= 100 ? 10 : 1;
       const decimals = Math.min(3, (String(d).split('.')[1] || '').length);
       return Math.pow(10, -decimals);
+    }
+
+    // A slider for a number setting, with its value shown next to it.
+    function slider(obj, key, [min, max, step], markChanged) {
+      const wrap = document.createElement('span');
+      wrap.className = 'sp-slide';
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = min; range.max = max; range.step = step;
+      range.value = obj[key];
+      const out = document.createElement('output');
+      const decimals = Math.max(0, -Math.floor(Math.log10(step)));
+      out.textContent = Number(obj[key]).toFixed(decimals);
+      range.addEventListener('input', () => {
+        obj[key] = parseFloat(range.value);
+        out.textContent = Number(obj[key]).toFixed(decimals);
+        save(storageKey, diff(config, defaults));
+        markChanged();
+      });
+      wrap.append(range, out);
+      return wrap;
     }
 
     // − / + buttons around a number input. Hold to repeat, faster after a moment.

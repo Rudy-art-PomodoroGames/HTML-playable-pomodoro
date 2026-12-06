@@ -60,6 +60,10 @@
     popEdge: '#b3330c',                    // dark orange edge trailing behind each particle
     sparks: 6,
     glow: 0.35,
+    eatBrightness: 0.2,                    // how much brighter the colours get at full heat (0.2 = +20%)
+    eatGlow: 0.6,                          // extra glow at full heat, added to `glow`
+    heatPerFeed: 0.4,                      // heat added by each feed (heat goes 0..1)
+    heatDecay: 0.35,                       // heat lost per second, so it cools back down
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
     seed: 7,
   };
@@ -108,6 +112,7 @@
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
+    let heat = 0, lutBright = -1, palRGB = [];   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -161,12 +166,9 @@
 
       // Palette lookup: heat (0..255) -> packed color, with hard pixel-art steps.
       lut = new Uint32Array(256);
-      const cols = cfg.palette.map(hexToABGR);
-      const steps = cols.length;
-      for (let v = 0; v < 256; v++) {
-        if (v < 18) { lut[v] = 0; continue; } // transparent outside the flame
-        lut[v] = cols[Math.min(steps - 1, 1 + Math.floor((v - 18) / (238 / (steps - 1))))];
-      }
+      palRGB = cfg.palette.map((hex) => { const n = hexToABGR(hex); return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]; });
+      lutBright = -1;
+      buildLut(0);
 
       // Soft glow behind the fire, drawn once.
       const gs = 64;
@@ -201,9 +203,28 @@
       }
     }
 
+    // Palette lookup: heat (0..255) -> packed color, with hard pixel-art steps.
+    // `bright` (0..1+) brightens every colour by that share: used while the fire is eating.
+    function buildLut(bright) {
+      const steps = palRGB.length;
+      const cols = palRGB.map(([r, g, b]) => {
+        const k = 1 + bright, add = bright * 40;
+        const R = Math.min(255, r * k + add), G = Math.min(255, g * k + add), B = Math.min(255, b * k + add * 0.5);
+        return ((255 << 24) | (Math.round(B) << 16) | (Math.round(G) << 8) | Math.round(R)) >>> 0;
+      });
+      for (let v = 0; v < 256; v++) {
+        if (v < 18) { lut[v] = 0; continue; } // transparent outside the flame
+        lut[v] = cols[Math.min(steps - 1, 1 + Math.floor((v - 18) / (238 / (steps - 1))))];
+      }
+      lutBright = bright;
+    }
+
     let renderMs = 0;
     function render() {
       const t0 = performance.now();
+      // Eating heat brightens the colours. Only rebuilt when the brightness actually changes.
+      const bright = heat * cfg.eatBrightness;
+      if (Math.abs(bright - lutBright) > 0.004) buildLut(bright);
       const R = cfg.bodyRadius * W, cy = H - 1 - R;
       const rise = Math.floor(scroll), rise2 = Math.floor(scroll * 1.7);
 
@@ -349,6 +370,7 @@
 
     function update(dt) {
       if (signature() !== sig) build();
+      heat = Math.max(0, heat - cfg.heatDecay * dt);   // cools back down
       t += dt; blinkT += dt;
       // Chewing: each bite snaps the mouth wide open (and fires the bite right then: squash,
       // flare, particles), then the mouth closes. The next bite, if any, starts when it's shut.
@@ -443,11 +465,11 @@
 
     function draw(ctx, x, y) {
       const s = cfg.pixelScale, w = W * s, h = H * s;
-      if (cfg.glow > 0) {
+      if (cfg.glow + heat * cfg.eatGlow > 0) {
         ctx.save();
-        ctx.globalAlpha = cfg.glow;
+        ctx.globalAlpha = Math.min(1, cfg.glow + heat * cfg.eatGlow);   // glows more while eating
         ctx.globalCompositeOperation = 'lighter';
-        const gr = w * 1.3;
+        const gr = w * (1.3 + heat * cfg.eatGlow * 0.3);
         ctx.drawImage(glowCanvas, x - gr, y - h * 0.45 - gr, gr * 2, gr * 2);
         ctx.restore();
       }
@@ -479,6 +501,7 @@
       cfg, update, draw,
       // Feed: bites right away on the tap, then keeps biting for the given time (one bite per 0.33 s).
       chew(seconds = 1.2) {
+        heat = Math.min(1, heat + cfg.heatPerFeed);   // eating heats the fire up
         bitesLeft = Math.max(1, Math.round(seconds / CYCLE_T));
         cycleT = 0;
         chewsLeft = 0;  // a new tap interrupts the chewing
@@ -491,6 +514,7 @@
       get particles() { return burst.length; },
       get chewing() { return chewsLeft; },
       get mouth() { return openNow; },
+      get heat() { return heat; },
       // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
       setObstacles(list) { obstacles = list || []; },
       // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.

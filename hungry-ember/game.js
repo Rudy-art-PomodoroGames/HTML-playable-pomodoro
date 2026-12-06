@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 12;
+const BUILD = 13;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -32,6 +32,7 @@ const CONFIG = {
     biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffd21f', popEdge: '#b3330c',
     sparks: 6,
     glow: 0.35,
+    eatBrightness: 0.2, eatGlow: 0.6, heatPerFeed: 0.4, heatDecay: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
     seed: 7,
   },
@@ -93,6 +94,10 @@ const CONFIG_HELP = {
   'fire.popEdge': 'Dark edge colour around and behind each particle, so it stands out from the fire.',
   'fire.sparks': 'Number of hot pixels rising off the flame.',
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
+  'fire.eatBrightness': 'How much brighter all the fire\'s colours get when it eats, at full heat. 0.2 = 20% brighter. Each log adds heat, then it cools down.',
+  'fire.eatGlow': 'How much the glow around the fire grows when it eats, at full heat (added to glow).',
+  'fire.heatPerFeed': 'Heat added by each log, from 0 to 1. 0.4 = about 3 logs in a row reach full heat.',
+  'fire.heatDecay': 'How fast the fire cools back down, in heat per second. 0.35 = from full heat to normal in about 3 seconds.',
   'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
   chewSeconds: 'How long the fire bites when a log arrives. Each bite takes about 0.33 s: 0.33 = 1 bite, 1 = 3 bites. The chews come after.',
@@ -127,6 +132,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
+    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05] },
     mount: canvas.parentElement,
     onRestart: () => { count = 0; logs.length = 0; popups.length = 0; },
   });
