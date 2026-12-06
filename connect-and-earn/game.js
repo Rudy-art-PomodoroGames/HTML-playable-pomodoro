@@ -15,7 +15,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 10;
+const BUILD = 11;
 
 // ---- Tunable values (all in one place) ------------------------------------
 

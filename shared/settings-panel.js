@@ -92,6 +92,9 @@
     .sp-tip-title { font: 600 13px ui-monospace, monospace; color: #9fc3a6; margin-bottom: 6px; word-break: break-all; }
     .sp-tip-text { font-size: 15px; line-height: 1.4; }
     .sp-tip-close { font-size: 12px; color: #9fc3a6; margin-top: 10px; }
+    .sp-tip-reset { display: none; width: 100%; margin-top: 12px; padding: 10px; font: 600 14px system-ui, sans-serif;
+      border: 0; border-radius: 8px; background: #3d7a4a; color: #fff; cursor: pointer; }
+    .sp-tip-reset:disabled { background: #2a3a2e; color: #7a8a7e; cursor: default; }
   `;
 
   // help: { 'path.to.value': 'what it does' }. Tapping a setting's name shows it.
@@ -149,13 +152,27 @@
     const tip = document.createElement('div');
     tip.className = 'sp-tip';
     tip.innerHTML = '<div class="sp-tip-card"><div class="sp-tip-title"></div><div class="sp-tip-text"></div>' +
-      '<div class="sp-tip-close">Tap anywhere to close</div></div>';
+      '<button class="sp-tip-reset"></button><div class="sp-tip-close">Tap anywhere to close</div></div>';
     document.body.appendChild(tip);
     tip.addEventListener('click', () => tip.classList.remove('open'));
+    // "Reset to default" for just this one setting.
+    const tipReset = tip.querySelector('.sp-tip-reset');
+    let tipResetFn = null;
+    tipReset.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (tipResetFn) tipResetFn();
+      tip.classList.remove('open');
+    });
     const helpFor = (path) => help[path] || help[path.replace(/\.\d+$/, '')]; // list items share their list's text
-    function showTip(path, text) {
+    function showTip(path, text, reset) {
       tip.querySelector('.sp-tip-title').textContent = path;
-      tip.querySelector('.sp-tip-text').textContent = text;
+      tip.querySelector('.sp-tip-text').textContent = text || 'No description yet.';
+      tipResetFn = reset ? reset.run : null;
+      tipReset.style.display = reset ? 'block' : 'none';
+      if (reset) {
+        tipReset.textContent = reset.isDefault ? `Already at default: ${reset.label}` : `Reset to default: ${reset.label}`;
+        tipReset.disabled = reset.isDefault;
+      }
       tip.classList.add('open');
     }
 
@@ -173,10 +190,19 @@
       const label = document.createElement('label');
       label.textContent = path;
       const text = helpFor(path);
-      if (text) {
-        label.classList.add('sp-has-help');
-        label.addEventListener('click', () => showTip(path, text));
-      }
+      if (text) label.classList.add('sp-has-help');
+      // Tapping the name shows what it does, with a button to reset only this setting.
+      label.addEventListener('click', () => showTip(path, text, {
+        label: String(def[key]),
+        isDefault: obj[key] === def[key],
+        run: () => {
+          obj[key] = def[key];
+          save(storageKey, diff(config, defaults));
+          const keep = body.scrollTop;
+          build();                       // redraw so every control shows the default again
+          body.scrollTop = keep;
+        },
+      }));
       const input = document.createElement('input');
 
       if (typeof value === 'boolean') {
@@ -308,7 +334,7 @@
       walk(config, defaults, '');
       const hint = document.createElement('p');
       hint.className = 'sp-hint';
-      hint.textContent = 'Tap a setting name to see what it does. Changes apply live and are saved in this browser. Start and zone values apply on Restart. Yellow = changed from default.';
+      hint.textContent = 'Tap a setting name to see what it does and to reset just that setting. Changes apply live and are saved in this browser. Start and zone values apply on Restart. Yellow = changed from default.';
       body.appendChild(hint);
       json.style.display = 'none';
       body.appendChild(json);
