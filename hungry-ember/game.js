@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 13;
+const BUILD = 14;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -22,6 +22,7 @@ const CONFIG = {
     swaySpeed: 2.6,
     eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
     blinkEvery: 3.5,
+    happyEyes: true, happyWidth: 1.6, happyThickness: 2, happyY: 0.12,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
@@ -66,6 +67,10 @@ const CONFIG_HELP = {
   'fire.eyeW': 'Eye width, as a share of the body radius.',
   'fire.eyeH': 'Eye height, as a share of the body radius.',
   'fire.blinkEvery': 'Seconds between blinks. 0 = never blinks.',
+  'fire.happyEyes': 'While eating (the bite and the chews after it), the eyes become happy ^^ carets.',
+  'fire.happyWidth': 'Width of the happy ^^ eyes, compared to the normal eye width.',
+  'fire.happyY': 'Moves the happy ^^ eyes down (positive) or up (negative), as a share of the body radius, to sit them in the brighter part of the flame.',
+  'fire.happyThickness': 'Line thickness of the happy ^^ eyes, in fire pixels: 1 = thin, 2 = bold.',
   'fire.mouthY': 'Mouth height below the eyes, as a share of the body radius.',
   'fire.mouthW': 'Mouth width, as a share of the body radius.',
   'fire.mouthH': 'Mouth height, as a share of the body radius.',

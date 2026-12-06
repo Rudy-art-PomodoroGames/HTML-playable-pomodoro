@@ -30,6 +30,10 @@
     swaySpeed: 2.6,
     eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
     blinkEvery: 3.5,                       // seconds between blinks (0 = never)
+    happyEyes: true,                       // while eating, the eyes become happy ^^ carets
+    happyWidth: 1.6,                       // caret width, compared to the normal eye width
+    happyY: 0.12,                          // moves the carets down (share of body radius), into the brighter flame
+    happyThickness: 2,                     // caret line thickness, in fire pixels (1 or 2)
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,                          // 0 = smile, 1 = wide open
     faceMargin: 3,                         // how far around the eyes and mouth the flame reacts, in fire pixels
@@ -186,6 +190,24 @@
 
     function signature() {
       return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.palette.join()].join('|');
+    }
+
+    // Clear a happy-eye caret "^" (a hole in the fire), centred on fire pixel (ex, ey):
+    // a crisp pixel line going up to a point and back down, `thick` pixels thick.
+    function caret(ex, ey, rx) {
+      const hw = Math.max(2, Math.round(rx * cfg.happyWidth));
+      const cx = Math.round(ex - 0.5), base = Math.round(ey + hw * 0.5 - 0.5);
+      const thick = Math.max(1, Math.round(cfg.happyThickness));
+      for (let i = 0; i <= hw; i++) {
+        const y = base - i;
+        for (let k = 0; k < thick; k++) {
+          const yy = y + k;
+          if (yy < 0 || yy >= H) continue;
+          const xl = cx - hw + i, xr = cx + hw - i;
+          if (xl >= 0 && xl < W) px[yy * W + xl] = 0;
+          if (xr >= 0 && xr < W) px[yy * W + xr] = 0;
+        }
+      }
     }
 
     // Clear an ellipse of pixels (a hole in the fire), centred on fire pixel (ex, ey).
@@ -358,8 +380,14 @@
       }
 
       // Face: the holes (fire not drawn there).
-      hole(eyeL, ey, eyeRx, eyeRy, false);
-      hole(eyeR, ey, eyeRx, eyeRy, false);
+      if (cfg.happyEyes && (bitesLeft > 0 || chewsLeft > 0)) {   // eating: happy ^^ eyes
+        const hy = ey + cfg.happyY * R;
+        caret(eyeL, hy, eyeRx);
+        caret(eyeR, hy, eyeRx);
+      } else {
+        hole(eyeL, ey, eyeRx, eyeRy, false);
+        hole(eyeR, ey, eyeRx, eyeRy, false);
+      }
       hole(fx, my, mRx, mRy, open < 0.25); // closed = smile (lower half only)
 
       lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
