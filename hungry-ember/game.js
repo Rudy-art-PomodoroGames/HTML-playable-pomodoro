@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 7;
+const BUILD = 8;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -81,7 +81,7 @@ const CONFIG_HELP = {
   'fire.seed': 'Changes the flame pattern without changing its style.',
   chewSeconds: 'How long the fire chews after a tap.',
   background: 'Background color behind the fire.',
-  showStats: 'Show the fire\'s cost per update (milliseconds) and its grid size.',
+  showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
 };
 
 // ---- Setup -------------------------------------------------------------------
@@ -111,8 +111,11 @@ canvas.addEventListener('pointerdown', (e) => {
 // ---- Loop --------------------------------------------------------------------
 
 let last = performance.now();
+// CPU used: time spent on our own work (fire, drawing, particles, HUD) per second of real time.
+let workMs = 0, windowStart = performance.now(), cpuPct = 0;
 function frame() {
   const now = performance.now();
+  const work0 = now;
   const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
   last = now;
 
@@ -135,6 +138,7 @@ function frame() {
     ctx.textAlign = 'left';
     ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 24);
     ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 42);
+    ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 60);
   }
   ctx.globalAlpha = 0.4;
   ctx.font = '11px system-ui, sans-serif';
@@ -142,6 +146,12 @@ function frame() {
   ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
   ctx.globalAlpha = 1;
 
+  workMs += performance.now() - work0;
+  if (now - windowStart >= 1000) {         // update the % once per second
+    cpuPct = (workMs / (now - windowStart)) * 100;
+    workMs = 0;
+    windowStart = now;
+  }
   requestAnimationFrame(frame);
 }
 
