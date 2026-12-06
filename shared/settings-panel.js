@@ -65,6 +65,12 @@
     .sp-row input[type=number], .sp-row input[type=text] { width: 96px; font-size: 16px; padding: 4px 6px; border-radius: 6px;
       border: 1px solid #3d5a43; background: #0f1a12; color: #e8f5ea; }
     .sp-row input[type=color] { width: 48px; height: 30px; border: 0; background: none; padding: 0; }
+    .sp-num { display: flex; align-items: center; gap: 4px; flex: none; }
+    .sp-num input[type=number] { width: 64px; text-align: center; }
+    .sp-num button { width: 34px; height: 34px; flex: none; border: 0; border-radius: 8px; background: #2a3a2e; color: #e8f5ea;
+      font: 700 18px system-ui, sans-serif; line-height: 1; padding: 0; cursor: pointer; touch-action: manipulation;
+      -webkit-user-select: none; user-select: none; }
+    .sp-num button:active { background: #3d7a4a; }
     .sp-row input[type=checkbox] { width: 22px; height: 22px; }
     .sp-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-top: 1px solid #2a3a2e; }
     .sp-foot button, .sp-head button { flex: 1; min-width: 0; padding: 10px; font: inherit; font-weight: 600; font-size: 14px;
@@ -198,8 +204,53 @@
       });
 
       markChanged();
-      row.append(label, input);
+      row.append(label, input.type === 'number' ? stepper(obj, def, key, input, markChanged) : input);
       body.appendChild(row);
+    }
+
+    // Step size for a number setting, from its default: whole numbers move by 1 (10 when 100+),
+    // decimals by their last digit (0.34 -> 0.01, 1.2 -> 0.1), and a default of 0 by 0.1.
+    function stepFor(d) {
+      if (d === 0) return 0.1;
+      if (Number.isInteger(d)) return Math.abs(d) >= 100 ? 10 : 1;
+      const decimals = Math.min(3, (String(d).split('.')[1] || '').length);
+      return Math.pow(10, -decimals);
+    }
+
+    // − / + buttons around a number input. Hold to repeat, faster after a moment.
+    function stepper(obj, def, key, input, markChanged) {
+      const step = stepFor(typeof def[key] === 'number' ? def[key] : obj[key]);
+      const decimals = Math.max(0, -Math.floor(Math.log10(step)));
+      const wrap = document.createElement('span');
+      wrap.className = 'sp-num';
+      const make = (text, dir) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        b.setAttribute('aria-label', dir < 0 ? 'Decrease' : 'Increase');
+        let timer = null, count = 0;
+        const bump = () => {
+          const v = parseFloat((Math.round(((Number(obj[key]) || 0) + dir * step) / step) * step).toFixed(decimals));
+          obj[key] = v;
+          input.value = v;
+          save(storageKey, diff(config, defaults));
+          markChanged();
+        };
+        const stop = () => { clearTimeout(timer); timer = null; };
+        const repeat = () => { bump(); count++; timer = setTimeout(repeat, count > 12 ? 40 : 90); };
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          stop();
+          count = 0;
+          bump();
+          timer = setTimeout(repeat, 380);
+        });
+        for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+        return b;
+      };
+      wrap.append(make('−', -1), input, make('+', 1));
+      return wrap;
     }
 
     function walk(obj, def, prefix) {

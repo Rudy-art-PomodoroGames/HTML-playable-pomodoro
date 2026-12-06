@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 1;
+const BUILD = 2;
 
 // ---- Tunable values -------------------------------------------------------
 
