@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 20;
+const BUILD = 21;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -17,26 +17,26 @@ const CONFIG = {
     tipStretch: 2.4,
     coreLow: 1.0,
     flicker: 0.55,
-    riseSpeed: 16,
-    sway: 1.6,
+    riseSpeed: 35,
+    sway: 4,
     swaySpeed: 2.6,
-    eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
+    eyeSpacing: 0.4, eyeY: -0.07, eyeW: 0.17, eyeH: 0.21,
     blinkEvery: 3.5,
-    happyEyes: true, happyWidth: 1.6, happyThickness: 2, happyY: 0.12,
+    happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 7,
     rimColor: '#45dcff', rimWidth: 22, rimSide: 1, holeColor: '#1a0b3d',
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
-    faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -50,
+    faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
     objDent: 150, objMargin: 3, objWake: 2.5, objPart: 3, objCool: -70,
-    biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40,
+    biteFlare: 65, biteSquash: 0.2, biteBounce: 0.8, biteWhoosh: 43,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
-    biteSparks: 14,
-    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
-    sparks: 6,
-    glow: 0.35,
-    eatBrightness: 0.2, eatGlow: 0.6, heatPerFeed: 0.4, heatDecay: 0.35,
-    palette: ['#0d0620', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#ff8fe6', '#ffc8f4', '#fff2ff'],
+    biteSparks: 2,
+    biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
+    sparks: 15,
+    glow: 0.16,
+    eatBrightness: 1, eatGlow: 0.15, heatPerFeed: 0.4, heatDecay: 0.35,
+    palette: ['#000000', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#e292fe', '#ffc8f4', '#fff2ff'],
     seed: 7,
   },
   chewSeconds: 0.35,
@@ -47,10 +47,10 @@ const CONFIG = {
     colliderRadius: 5,                // how big the log is for the flame (fire pixels)
   },
   feedPerLog: 1,
-  button: { radius: 44, y: 0.885 },
+  button: { radius: 57, y: 0.885 },
   background: '#170935',
   backgroundGlow: '#33137a',
-  halo: 0.3,
+  halo: 0,
   showStats: true,
 };
 
