@@ -18,7 +18,7 @@ html-playable-pomodoro/
 | --- | --- | --- |
 | Minion Swarm | `minion-swarm/` | Prototype: auto-harvest, zones, small/big merge |
 | Connect & Earn | `connect-and-earn/` | Prototype: draw lines to the main generator, gates, bridges, ×2 boosters |
-| Hungry Ember | `hungry-amber/` | Test: procedural pixel fire character with eye/mouth holes, blink and chew |
+| Hungry Ember | `hungry-ember/` | Test: procedural pixel fire character with eye/mouth holes, blink and chew |
 
 ## Checklist for each playable
 
