@@ -31,6 +31,8 @@
     eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
     blinkEvery: 3.5,                       // seconds between blinks (0 = never)
     happyEyes: true,                       // while eating, the eyes become happy ^^ carets
+    hue: 0,                                // rotates the hue of the whole fire (palette, rim, glow, bite particles), in degrees
+    colorSteps: 7,                         // how many colour bands the flame uses (the palette is resampled)
     rimColor: '#45dcff',                   // rim light just inside the outline, on one side
     holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
     rimWidth: 22,                          // how thick the rim light is (0 = off)
@@ -110,6 +112,29 @@
     return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; // ImageData is little-endian RGBA
   }
 
+  // Colour helpers for the hue slider and the colour steps.
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h / 6, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    if (!s) return [l * 255, l * 255, l * 255];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+  }
+  function hexToRgb(hex) { const n = hexToABGR(hex); return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]; }
+  function hueRotate(rgb, deg) {
+    if (!deg) return rgb;
+    const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+    return hslToRgb((h + deg / 360 + 1) % 1, s, l);
+  }
+  const rgbHex = (c) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+
   const NOISE = 64; // noise table size (power of two, so wrapping is a bit mask)
 
   function create(userCfg) {
@@ -120,7 +145,8 @@
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
-    let heat = 0, lutBright = -1, palRGB = [], rimPacked = 0, holeFill = 0;   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
+    let heat = 0, lutBright = -1, palRGB = [], rimPacked = 0, holeFill = 0;
+    let rimRGB = [0, 0, 0], popNow = '#ffffff', popEdgeNow = '#000000', colorSig = '';  // colours after hue / steps   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -174,27 +200,17 @@
 
       // Palette lookup: heat (0..255) -> packed color, with hard pixel-art steps.
       lut = new Uint32Array(256);
-      palRGB = cfg.palette.map((hex) => { const n = hexToABGR(hex); return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]; });
-      lutBright = -1;
-      buildLut(0);
       holeFill = cfg.holeColor ? hexToABGR(cfg.holeColor) : 0;
-
-      // Soft glow behind the fire, drawn once.
-      const gs = 64;
       glowCanvas = document.createElement('canvas');
-      glowCanvas.width = glowCanvas.height = gs;
-      const g = glowCanvas.getContext('2d');
-      const grad = g.createRadialGradient(gs / 2, gs / 2, 0, gs / 2, gs / 2, gs / 2);
-      grad.addColorStop(0, cfg.palette[Math.min(5, cfg.palette.length - 1)]);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, gs, gs);
+      glowCanvas.width = glowCanvas.height = 64;
+      colorSig = '';
+      recolor();
 
       sig = signature();
     }
 
     function signature() {
-      return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.palette.join(), cfg.rimColor, cfg.holeColor].join('|');
+      return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.holeColor].join('|');
     }
 
     // Clear a happy-eye caret "^" (a hole in the fire), centred on fire pixel (ex, ey):
@@ -230,6 +246,41 @@
       }
     }
 
+    // Working colours from the base palette: resampled to `colorSteps` bands and hue-rotated.
+    // Only redone when the hue, the steps or a colour changes (cheap: a few dozen colours).
+    function recolor() {
+      const sigNow = [cfg.hue, cfg.colorSteps, cfg.palette.join(), cfg.rimColor, cfg.popColor, cfg.popEdge].join('|');
+      if (sigNow === colorSig) return;
+      colorSig = sigNow;
+      const ramp = cfg.palette.slice(1).map(hexToRgb);           // the first palette entry is never drawn
+      const n = Math.max(2, Math.round(cfg.colorSteps));
+      const out = [[0, 0, 0]];                                     // keeps the "index 0 = unused" layout
+      for (let i = 0; i < n; i++) {
+        const tt = (i / (n - 1)) * (ramp.length - 1), a = Math.floor(tt), b = Math.min(ramp.length - 1, a + 1), f = tt - a;
+        const c = [0, 1, 2].map((k) => ramp[a][k] + (ramp[b][k] - ramp[a][k]) * f);
+        out.push(hueRotate(c, cfg.hue));
+      }
+      palRGB = out;
+      rimRGB = hueRotate(hexToRgb(cfg.rimColor || '#000000'), cfg.hue);
+      popNow = rgbHex(hueRotate(hexToRgb(cfg.popColor), cfg.hue));
+      popEdgeNow = rgbHex(hueRotate(hexToRgb(cfg.popEdge), cfg.hue));
+      // Soft glow behind the fire, in the fire's bright colour.
+      const gs = 64, g = glowCanvas.getContext('2d');
+      g.clearRect(0, 0, gs, gs);
+      const grad = g.createRadialGradient(gs / 2, gs / 2, 0, gs / 2, gs / 2, gs / 2);
+      grad.addColorStop(0, colorAt(0.7));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, gs, gs);
+      buildLut(Math.max(0, lutBright));
+    }
+
+    // A fire colour by share of the ramp (0 = darkest band, 1 = white-hot), as a hex string.
+    function colorAt(share) {
+      const i = 1 + Math.round(Math.max(0, Math.min(1, share)) * (palRGB.length - 2));
+      return rgbHex(palRGB[i] || [255, 255, 255]);
+    }
+
     // Palette lookup: heat (0..255) -> packed color, with hard pixel-art steps.
     // `bright` (0..1+) brightens every colour by that share: used while the fire is eating.
     function buildLut(bright) {
@@ -239,8 +290,7 @@
         const R = Math.min(255, r * k + add), G = Math.min(255, g * k + add), B = Math.min(255, b * k + add * 0.5);
         return ((255 << 24) | (Math.round(B) << 16) | (Math.round(G) << 8) | Math.round(R)) >>> 0;
       });
-      const rimN = hexToABGR(cfg.rimColor || '#000000');
-      const rr = rimN & 255, rg = (rimN >>> 8) & 255, rb = (rimN >>> 16) & 255, k2 = 1 + bright * 0.5;
+      const [rr, rg, rb] = rimRGB, k2 = 1 + bright * 0.5;
       rimPacked = ((255 << 24) | (Math.round(Math.min(255, rb * k2)) << 16) | (Math.round(Math.min(255, rg * k2)) << 8) | Math.round(Math.min(255, rr * k2))) >>> 0;
       for (let v = 0; v < 256; v++) {
         if (v < 18) { lut[v] = 0; continue; } // transparent outside the flame
@@ -254,6 +304,7 @@
       const t0 = performance.now();
       // Eating heat brightens the colours. Only rebuilt when the brightness actually changes.
       const bright = heat * cfg.eatBrightness;
+      recolor();                                         // hue / steps sliders (no-op unless changed)
       if (Math.abs(bright - lutBright) > 0.004) buildLut(bright);
       const R = cfg.bodyRadius * W, cy = H - 1 - R;
       const rise = Math.floor(scroll), rise2 = Math.floor(scroll * 1.7);
@@ -525,10 +576,10 @@
         const gx = Math.round(p.x), gy = Math.round(p.y);
         const sp = Math.hypot(p.vx, p.vy) || 1;
         const tx = Math.round(gx - (p.vx / sp) * size), ty = Math.round(gy - (p.vy / sp) * size);
-        ctx.fillStyle = cfg.popEdge;
+        ctx.fillStyle = popEdgeNow;
         ctx.fillRect(ox + tx * s, oy + ty * s, size * s, size * s);
         if (size > 1) ctx.fillRect(ox + (gx - 1) * s, oy + (gy - 1) * s, (size + 2) * s, (size + 2) * s); // dark border while big
-        ctx.fillStyle = k < 0.75 ? cfg.popColor : cfg.popEdge;  // turns dark just before vanishing
+        ctx.fillStyle = k < 0.75 ? popNow : popEdgeNow;  // turns dark just before vanishing
         ctx.fillRect(ox + gx * s, oy + gy * s, size * s, size * s);
       }
     }
@@ -553,6 +604,7 @@
       get chewing() { return chewsLeft; },
       get mouth() { return openNow; },
       get heat() { return heat; },
+      color: (share) => colorAt(share),   // current fire colour (after hue / steps), e.g. for a halo
       // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
       setObstacles(list) { obstacles = list || []; },
       // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.
