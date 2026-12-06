@@ -37,6 +37,11 @@
     faceCalm: 0.2,                         // 0..1: how much calmer the flicker is around the face
     facePart: 3,                           // how far the flame pattern is pushed aside around the face, in fire pixels
     faceHeat: -100,                        // heat of the flame flowing around the face (negative = cooler streaks, which show)
+    objDent: 150,                          // how strongly a thrown object pushes the flame away (dents and parts it)
+    objMargin: 3,                          // how far around the object the flame reacts, in fire pixels
+    objWake: 2.5,                          // how far that reaction trails upward above the object
+    objPart: 3,                            // how far the flame pattern is pushed aside around the object
+    objCool: -70,                          // heat of the flame flowing around the object (negative = cooler edge)
     biteFlare: 40,                         // how much the flame flares up on each bite
     biteSquash: 0.25,                      // how much the fire squashes on each bite (0.25 = 25% shorter, a bit wider)
     biteBounce: 0.8,                       // 0..1: how much it overshoots (stretches taller) when springing back
@@ -102,6 +107,7 @@
     let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
+    let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -119,6 +125,8 @@
       px = new Uint32Array(img.data.buffer);
       face = new Float32Array(W * H);
       faceBox = null;
+      obst = new Float32Array(W * H);
+      obstBoxes = [];
       n1 = makeNoise(NOISE, 8, cfg.seed);
       n2 = makeNoise(NOISE, 16, cfg.seed + 1);
 
@@ -259,6 +267,31 @@
         }
       }
 
+      // Thrown objects (setObstacles): the flame dents away from them, parts around them and
+      // trails above them. Stored signed: the sign says which side to push the pattern.
+      for (const [x0, y0, x1, y1] of obstBoxes) for (let y = y0; y <= y1; y++) obst.fill(0, y * W + x0, y * W + x1 + 1);
+      obstBoxes = [];
+      for (const ob of obstacles) {
+        const om = Math.max(0.5, cfg.objMargin), ow = Math.max(1, cfg.objWake), orr = ob.r;
+        const x0 = Math.max(0, Math.floor(ob.x - orr - om)), x1 = Math.min(W - 1, Math.ceil(ob.x + orr + om));
+        const y0 = Math.max(0, Math.floor(ob.y - orr - om * ow)), y1 = Math.min(H - 1, Math.ceil(ob.y + orr + om));
+        if (x0 > x1 || y0 > y1) continue;   // not over the fire yet
+        obstBoxes.push([x0, y0, x1, y1]);
+        for (let y = y0; y <= y1; y++) {
+          const up = y + 0.5 < ob.y;
+          const ddy = (y + 0.5 - ob.y) / (orr + (up ? om * ow : om));
+          for (let x = x0; x <= x1; x++) {
+            const ddx = (x + 0.5 - ob.x) / (orr + om);
+            let e = 1 - Math.sqrt(ddx * ddx + ddy * ddy);
+            if (e <= 0) continue;
+            e = e * 1.6 > 1 ? 1 : e * 1.6;
+            const i = y * W + x, cur = obst[i] < 0 ? -obst[i] : obst[i];
+            if (e > cur) obst[i] = x + 0.5 < ob.x ? -e : e;
+          }
+        }
+      }
+      const dent = cfg.objDent, opart = cfg.objPart, ocool = cfg.objCool;
+
       const calm = cfg.faceCalm, part = cfg.facePart, fheat = cfg.faceHeat;
       const myRow = Math.round(my);
       for (let y = 0; y < H; y++) {
@@ -271,11 +304,13 @@
           const bx = x - s;
           const cx2 = bx < 0 || bx >= W ? -1 : colSrc[bx];
           if (cx2 < 0) { px[row + x] = 0; continue; }
-          const b = body[srow + cx2] + fl * colMid[x];  // the flare grows the flame up through the middle, not sideways
+          const ov = obst[row + x], oa = ov < 0 ? -ov : ov;   // a thrown object here?
+          const b = body[srow + cx2] + fl * colMid[x] - oa * dent;  // flare grows it up the middle; objects dent it
           if (b < -25) { px[row + x] = 0; continue; } // outside: no detached bits, and skip the noise reads
           const f = face[row + x];
-          // Near the face, the flame pattern is pushed aside so it parts around the eyes and mouth.
-          const nx = f > 0 ? x + (x < fx ? -1 : 1) * Math.round(f * part) : x;
+          // Near the face (and thrown objects), the flame pattern is pushed aside so it parts around them.
+          let nx = f > 0 ? x + (x < fx ? -1 : 1) * Math.round(f * part) : x;
+          if (oa > 0) nx += Math.round(ov * opart);
           const n = n1[ny1 + (nx & mask)] * 0.62 + n2[ny2 + ((nx + 21) & mask)] * 0.38; // 0..255
           let flick = (n - 150) * k * 2.2;
           if (f > 0) flick *= 1 - f * calm;                  // calmer, smoother flow around the face
@@ -283,7 +318,7 @@
           let v;
           if (b + flick < 46) v = 34;                        // thin dark outline at the flame's edge
           else {
-            v = tone[srow + cx2] + flick + fl + f * fheat;
+            v = tone[srow + cx2] + flick + fl + f * fheat + oa * ocool;
             v = v < 56 ? 56 : v > 255 ? 255 : v | 0;         // inside: red at the darkest, never the outline colour
           }
           px[row + x] = lut[v];
@@ -456,6 +491,12 @@
       get particles() { return burst.length; },
       get chewing() { return chewsLeft; },
       get mouth() { return openNow; },
+      // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
+      setObstacles(list) { obstacles = list || []; },
+      // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.
+      origin(x, y) { const sc = cfg.pixelScale; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y - H * sc), s: sc }; },
+      // The mouth's position in fire pixels (follows sway and squash).
+      get mouthPos() { return lastMouth; },
       get particleList() { return burst; },   // read-only use (debug, tests)
     };
   }

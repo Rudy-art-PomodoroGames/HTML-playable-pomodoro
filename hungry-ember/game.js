@@ -1,9 +1,10 @@
-// Hungry Ember — fire character test.
-// Shows the procedural pixel fire (fire.js) with its eyes and mouth, how much it
-// costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
+// Hungry Ember — feeding test.
+// The procedural pixel fire (fire.js). Press the round button to throw a log from a random
+// point on the screen edge; it flies into the fire (the flame dents and parts around it),
+// the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 10;
+const BUILD = 12;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -24,6 +25,7 @@ const CONFIG = {
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
+    objDent: 150, objMargin: 3, objWake: 2.5, objPart: 3, objCool: -70,
     biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 14,
@@ -33,7 +35,15 @@ const CONFIG = {
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
     seed: 7,
   },
-  chewSeconds: 1.2,
+  chewSeconds: 0.35,
+  throw: {
+    minTime: 0.6, maxTime: 0.85,      // flight time of a log, in seconds (random in between)
+    arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
+    spin: 9,                          // max spin speed of a flying log
+    colliderRadius: 5,                // how big the log is for the flame (fire pixels)
+  },
+  feedPerLog: 1,
+  button: { radius: 44, y: 0.885 },
   background: '#16100f',
   showStats: true,
 };
@@ -85,7 +95,21 @@ const CONFIG_HELP = {
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
   'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
-  chewSeconds: 'How long the fire chews after a tap. Each bite takes about 0.33 s, and the first one happens right on the tap: 0.33 = 1 bite, 1 = 3 bites.',
+  chewSeconds: 'How long the fire bites when a log arrives. Each bite takes about 0.33 s: 0.33 = 1 bite, 1 = 3 bites. The chews come after.',
+  'fire.objDent': 'How strongly a flying log pushes the flame away: the flame dents and parts around it.',
+  'fire.objMargin': 'How far around the log the flame reacts, in fire pixels.',
+  'fire.objWake': 'How far the flame\'s reaction trails upward above the log as it passes.',
+  'fire.objPart': 'How far the flame pattern is pushed aside around the log, in fire pixels.',
+  'fire.objCool': 'Heat of the flame right around the log. Negative = a cooler edge that makes the dent visible.',
+  'throw.minTime': 'Shortest flight time of a thrown log, in seconds.',
+  'throw.maxTime': 'Longest flight time of a thrown log, in seconds. Each throw picks a time in between.',
+  'throw.arcMin': 'Lowest arc of a thrown log, in game units.',
+  'throw.arcMax': 'Highest arc of a thrown log. Each throw picks a height in between.',
+  'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
+  'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
+  feedPerLog: 'How much the counter goes up when a log reaches the fire. Will change with upgrades later.',
+  'button.radius': 'Size of the feed button.',
+  'button.y': 'Height of the feed button: 0 = top of the screen, 1 = bottom.',
   background: 'Background color behind the fire.',
   showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
 };
@@ -96,6 +120,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
+const FIRE_X = W / 2, FIRE_Y = H * 0.72;
 
 if (window.SettingsPanel) {
   SettingsPanel.init({
@@ -103,16 +128,192 @@ if (window.SettingsPanel) {
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
     mount: canvas.parentElement,
-    onRestart: () => {},
+    onRestart: () => { count = 0; logs.length = 0; popups.length = 0; },
   });
 }
 
 const fire = EmberFire.create(CONFIG.fire);
 
+// ---- Pixel-art log (built pixel by pixel; replaceable in 🎨) ------------------
+
+const LOG_W = 14, LOG_H = 8;
+// Hand-drawn pixel map. o outline · R end-grain rim · L end-grain light · C heart
+// h bark highlight · l bark light · m bark mid · d bark dark (grooves, underside)
+const LOG_MAP = [
+  '.oooooooooooo.',
+  'oRRRohhhhhhhho',
+  'oRLLRllllllllo',
+  'oRLCLRmmdmmmmo',
+  'oRLCLRmmdmmomo',
+  'oRLLRmmmdmmmmo',
+  'oRRRoddddddddo',
+  '.oooooooooooo.',
+];
+const LOG_PAL = {
+  o: '#2b170c', R: '#c98a4b', L: '#f0cf98', C: '#a86e36',
+  h: '#c4853f', l: '#a3672f', m: '#7d4a24', d: '#5b3319',
+};
+function makeLogSprite() {
+  const c = document.createElement('canvas');
+  c.width = LOG_W; c.height = LOG_H;
+  const g = c.getContext('2d');
+  LOG_MAP.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') return;
+    g.fillStyle = LOG_PAL[ch];
+    g.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+const logSprite = makeLogSprite();
+
+const ASSETS = [
+  { key: 'log', label: 'Log (thrown food and button icon)', size: `${LOG_W}×${LOG_H} pixel art, or any size (keeps its proportions)`,
+    draw: (c, w, h) => { c.imageSmoothingEnabled = false; const sc = Math.floor(Math.min(w / LOG_W, h / LOG_H)); c.drawImage(logSprite, (w - LOG_W * sc) / 2, (h - LOG_H * sc) / 2, LOG_W * sc, LOG_H * sc); } },
+];
+if (window.AssetPanel) {
+  AssetPanel.init({
+    storageKey: 'hungry-ember.assets',
+    basePath: 'assets/',
+    mount: canvas.parentElement,
+    uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/hungry-ember/assets',
+    images: ASSETS,
+  });
+}
+// The log image to draw: your art from 🎨 / assets/, else the built-in pixel log.
+const logImage = () => (window.AssetPanel && AssetPanel.image('log')) || logSprite;
+
+// Draw the log centred at (x, y), `px` screen units per log pixel, rotated by `rot`.
+function drawLog(x, y, px, rot) {
+  const img = logImage();
+  const lw = LOG_W * px, lh = (img.height / img.width) * lw;
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
+  ctx.restore();
+}
+
+// ---- Feeding ------------------------------------------------------------------
+
+let count = 0;
+const logs = [];    // flying logs
+const popups = [];  // "+1" texts
+let press = 0;      // button press animation (1 = just pressed)
+
+const buttonPos = () => ({ x: W / 2, y: H * CONFIG.button.y, r: CONFIG.button.radius });
+
+function throwLog() {
+  // Random point on the left, right or top edge of the screen.
+  const side = Math.floor(Math.random() * 3), m = 24;
+  const sx = side === 0 ? -m : side === 1 ? W + m : 20 + Math.random() * (W - 40);
+  const sy = side === 2 ? -m : 40 + Math.random() * (H * 0.55);
+  const tc = CONFIG.throw;
+  logs.push({
+    sx, sy, x: sx, y: sy, t: 0,
+    dur: tc.minTime + Math.random() * Math.max(0, tc.maxTime - tc.minTime),
+    arc: tc.arcMin + Math.random() * Math.max(0, tc.arcMax - tc.arcMin),
+    rot: Math.random() * Math.PI * 2,
+    spin: (Math.random() * 2 - 1) * tc.spin,
+  });
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  fire.chew(CONFIG.chewSeconds);
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
+  const b = buttonPos();
+  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) { press = 1; throwLog(); }
 });
+
+function updateFeeding(dt) {
+  press = Math.max(0, press - dt * 6);
+  const o = fire.origin(FIRE_X, FIRE_Y);
+  const [mx, my] = fire.mouthPos;
+  const targetX = o.ox + (mx + 0.5) * o.s, targetY = o.oy + (my + 0.5) * o.s;
+  const obstacles = [];
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const L = logs[i];
+    L.t += dt;
+    const u = Math.min(1, L.t / L.dur);
+    const e = u * u * (3 - 2 * u) * 0.35 + u * 0.65;          // slightly eased, still fast at the end
+    L.x = L.sx + (targetX - L.sx) * e;                          // homes in on the mouth as the fire sways
+    L.y = L.sy + (targetY - L.sy) * e - L.arc * 4 * u * (1 - u);
+    L.rot += L.spin * dt;
+    if (u >= 1) {
+      logs.splice(i, 1);
+      fire.chew(CONFIG.chewSeconds);                            // bite on arrival
+      count += CONFIG.feedPerLog;
+      popups.push({ x: targetX, y: o.oy + o.s * 6, age: 0, text: `+${CONFIG.feedPerLog}` });
+      continue;
+    }
+    // The flame reacts to the log: its position in fire pixels.
+    obstacles.push({ x: (L.x - o.ox) / o.s, y: (L.y - o.oy) / o.s, r: CONFIG.throw.colliderRadius });
+  }
+  fire.setObstacles(obstacles);
+  for (let i = popups.length - 1; i >= 0; i--) {
+    popups[i].age += dt;
+    if (popups[i].age > 0.9) popups.splice(i, 1);
+  }
+}
+
+// ---- Drawing --------------------------------------------------------------------
+
+function outlinedText(text, x, y, size, fill) {
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, size / 5);
+  ctx.strokeStyle = '#2b170c';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+// Big round button, chunky like a slot/spin button: dark outline, orange ring, glossy centre.
+function drawButton() {
+  const { x, y, r } = buttonPos();
+  const sink = press * 4, sc = 1 - press * 0.05;
+  // Shadow / base.
+  ctx.fillStyle = '#2b170c';
+  ctx.beginPath(); ctx.arc(x, y + 6, r + 4, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(x, y + sink);
+  ctx.scale(sc, sc);
+  ctx.fillStyle = '#2b170c';
+  ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.fill();
+  let g = ctx.createLinearGradient(0, -r, 0, r);
+  g.addColorStop(0, '#ffb43c'); g.addColorStop(1, '#e0541a');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  g = ctx.createLinearGradient(0, -r * 0.78, 0, r * 0.78);
+  g.addColorStop(0, '#ffe7a6'); g.addColorStop(1, '#ffb04a');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(43,23,12,0.35)'; ctx.lineWidth = 2;
+  ctx.stroke();
+  // Gloss.
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.48, r * 0.42, r * 0.16, -0.25, 0, Math.PI * 2); ctx.fill();
+  // The log icon.
+  drawLog(0, r * 0.06, Math.max(2, Math.floor((r * 1.4) / LOG_W)), -0.12);
+  ctx.restore();
+}
+
+function drawHud() {
+  // Counter: log icon + number, top centre.
+  drawLog(W / 2 - 34, 30, 2, 0);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  outlinedText(String(count), W / 2 - 14, 31, 26, '#ffe7a6');
+  ctx.textAlign = 'center';
+  for (const p of popups) {
+    const k = p.age / 0.9;
+    ctx.globalAlpha = 1 - k * k;
+    outlinedText(p.text, p.x, p.y - k * 40, 22 + (k < 0.15 ? (0.15 - k) * 60 : 0), '#ffd21f');
+  }
+  ctx.globalAlpha = 1;
+  ctx.textBaseline = 'alphabetic';
+}
 
 // ---- Loop --------------------------------------------------------------------
 
@@ -125,6 +326,7 @@ function frame() {
   const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
   last = now;
 
+  updateFeeding(dt);
   fire.update(dt);
 
   ctx.fillStyle = CONFIG.background;
@@ -132,23 +334,26 @@ function frame() {
   // Ground shadow under the fire.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(W / 2, H * 0.72, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(FIRE_X, FIRE_Y, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
   ctx.fill();
-  fire.draw(ctx, W / 2, H * 0.72);
+  fire.draw(ctx, FIRE_X, FIRE_Y);
+  // Flying logs, in front of the fire, at the fire's pixel size.
+  for (const L of logs) drawLog(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
+  drawButton();
+  drawHud();
 
-  ctx.fillStyle = 'rgba(243,230,216,0.75)';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Tap to feed', W / 2, H - 40);
   if (CONFIG.showStats) {
+    ctx.fillStyle = 'rgba(243,230,216,0.75)';
+    ctx.font = '13px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 24);
-    ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 42);
-    ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 60);
+    ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 64);
+    ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 82);
+    ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 100);
   }
   ctx.globalAlpha = 0.4;
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(243,230,216,0.75)';
   ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
   ctx.globalAlpha = 1;
 
@@ -163,4 +368,5 @@ function frame() {
 
 window.CONFIG = CONFIG;
 window.fire = fire;
+window.feed = { get count() { return count; }, get logs() { return logs; }, throwLog };
 requestAnimationFrame(frame);
