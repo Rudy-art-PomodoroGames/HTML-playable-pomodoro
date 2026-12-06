@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 18;
+const BUILD = 19;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -332,13 +332,10 @@ function drawButton() {
 }
 
 function drawHud() {
-  // Counter: log icon + number, top centre. Only the number glows: it's drawn first
-  // with a tight glow, then the icon on top, a bit apart, so no glow shows around the log.
+  // Counter: log icon + number, top centre. No glow.
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(255,150,40,0.9)'; ctx.shadowBlur = 8;
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
-  ctx.shadowBlur = 0;
   drawLog(W / 2 - 36, 30, 2, 0);
   ctx.textAlign = 'center';
   for (const p of popups) {
