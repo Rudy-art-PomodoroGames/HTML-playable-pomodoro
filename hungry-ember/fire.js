@@ -31,6 +31,10 @@
     eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
     blinkEvery: 3.5,                       // seconds between blinks (0 = never)
     happyEyes: true,                       // while eating, the eyes become happy ^^ carets
+    rimColor: '#45dcff',                   // rim light just inside the outline, on one side
+    holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
+    rimWidth: 22,                          // how thick the rim light is (0 = off)
+    rimSide: 1,                            // 1 = rim light on the right, -1 = on the left
     happyWidth: 1.6,                       // caret width, compared to the normal eye width
     happyY: 0.12,                          // moves the carets down (share of body radius), into the brighter flame
     happyThickness: 2,                     // caret line thickness, in fire pixels (1 or 2)
@@ -60,15 +64,15 @@
     biteSpread: 140,                       // width of the fan they pop in, in degrees (centred straight up)
     popNoise: 260,                         // turbulence pushing the particles around (0 = straight paths)
     popNoiseSize: 1,                       // size of the turbulence swirls (higher = smaller, twitchier swirls)
-    popColor: '#ffd21f',                   // particle colour: saturated yellow, readable over the white core
-    popEdge: '#b3330c',                    // dark orange edge trailing behind each particle
+    popColor: '#7ff6ff',                   // particle colour: saturated yellow, readable over the white core
+    popEdge: '#2b1470',                    // dark orange edge trailing behind each particle
     sparks: 6,
     glow: 0.35,
     eatBrightness: 0.2,                    // how much brighter the colours get at full heat (0.2 = +20%)
     eatGlow: 0.6,                          // extra glow at full heat, added to `glow`
     heatPerFeed: 0.4,                      // heat added by each feed (heat goes 0..1)
     heatDecay: 0.35,                       // heat lost per second, so it cools back down
-    palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
+    palette: ['#0d0620', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#ff8fe6', '#ffc8f4', '#fff2ff'],
     seed: 7,
   };
 
@@ -116,7 +120,7 @@
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
-    let heat = 0, lutBright = -1, palRGB = [];   // eating heat (0..1) and the brightness the palette was last built at
+    let heat = 0, lutBright = -1, palRGB = [], rimPacked = 0, holeFill = 0;   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -173,6 +177,7 @@
       palRGB = cfg.palette.map((hex) => { const n = hexToABGR(hex); return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]; });
       lutBright = -1;
       buildLut(0);
+      holeFill = cfg.holeColor ? hexToABGR(cfg.holeColor) : 0;
 
       // Soft glow behind the fire, drawn once.
       const gs = 64;
@@ -189,7 +194,7 @@
     }
 
     function signature() {
-      return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.palette.join()].join('|');
+      return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.palette.join(), cfg.rimColor, cfg.holeColor].join('|');
     }
 
     // Clear a happy-eye caret "^" (a hole in the fire), centred on fire pixel (ex, ey):
@@ -204,8 +209,8 @@
           const yy = y + k;
           if (yy < 0 || yy >= H) continue;
           const xl = cx - hw + i, xr = cx + hw - i;
-          if (xl >= 0 && xl < W) px[yy * W + xl] = 0;
-          if (xr >= 0 && xr < W) px[yy * W + xr] = 0;
+          if (xl >= 0 && xl < W) px[yy * W + xl] = holeFill;
+          if (xr >= 0 && xr < W) px[yy * W + xr] = holeFill;
         }
       }
     }
@@ -220,7 +225,7 @@
         const dy = (y + 0.5 - ey) / ry;
         for (let x = x0; x <= x1; x++) {
           const dx = (x + 0.5 - ex) / rx;
-          if (dx * dx + dy * dy <= 1) px[y * W + x] = 0;
+          if (dx * dx + dy * dy <= 1) px[y * W + x] = holeFill;
         }
       }
     }
@@ -234,6 +239,9 @@
         const R = Math.min(255, r * k + add), G = Math.min(255, g * k + add), B = Math.min(255, b * k + add * 0.5);
         return ((255 << 24) | (Math.round(B) << 16) | (Math.round(G) << 8) | Math.round(R)) >>> 0;
       });
+      const rimN = hexToABGR(cfg.rimColor || '#000000');
+      const rr = rimN & 255, rg = (rimN >>> 8) & 255, rb = (rimN >>> 16) & 255, k2 = 1 + bright * 0.5;
+      rimPacked = ((255 << 24) | (Math.round(Math.min(255, rb * k2)) << 16) | (Math.round(Math.min(255, rg * k2)) << 8) | Math.round(Math.min(255, rr * k2))) >>> 0;
       for (let v = 0; v < 256; v++) {
         if (v < 18) { lut[v] = 0; continue; } // transparent outside the flame
         lut[v] = cols[Math.min(steps - 1, 1 + Math.floor((v - 18) / (238 / (steps - 1))))];
@@ -334,6 +342,7 @@
         }
       }
       const dent = cfg.objDent, opart = cfg.objPart, ocool = cfg.objCool;
+      const rimW = cfg.rimColor ? cfg.rimWidth : 0, rimSide = cfg.rimSide < 0 ? -1 : 1;
 
       const calm = cfg.faceCalm, part = cfg.facePart, fheat = cfg.faceHeat;
       const myRow = Math.round(my);
@@ -360,6 +369,7 @@
           if (b + flick < 18) { px[row + x] = 0; continue; } // outside the flame this tick
           let v;
           if (b + flick < 46) v = 34;                        // thin dark outline at the flame's edge
+          else if (rimW > 0 && b + flick < 46 + rimW && (x - mid) * rimSide > 0) { px[row + x] = rimPacked; continue; } // rim light
           else {
             v = tone[srow + cx2] + flick + fl + f * fheat + oa * ocool;
             v = v < 56 ? 56 : v > 255 ? 255 : v | 0;         // inside: red at the darkest, never the outline colour

@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 14;
+const BUILD = 16;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -23,18 +23,19 @@ const CONFIG = {
     eyeSpacing: 0.4, eyeY: -0.12, eyeW: 0.15, eyeH: 0.26,
     blinkEvery: 3.5,
     happyEyes: true, happyWidth: 1.6, happyThickness: 2, happyY: 0.12,
+    rimColor: '#45dcff', rimWidth: 22, rimSide: 1, holeColor: '#1a0b3d',
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
-    faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
+    faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -50,
     objDent: 150, objMargin: 3, objWake: 2.5, objPart: 3, objCool: -70,
     biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 14,
-    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffd21f', popEdge: '#b3330c',
+    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
     sparks: 6,
     glow: 0.35,
     eatBrightness: 0.2, eatGlow: 0.6, heatPerFeed: 0.4, heatDecay: 0.35,
-    palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
+    palette: ['#0d0620', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#ff8fe6', '#ffc8f4', '#fff2ff'],
     seed: 7,
   },
   chewSeconds: 0.35,
@@ -46,7 +47,9 @@ const CONFIG = {
   },
   feedPerLog: 1,
   button: { radius: 44, y: 0.885 },
-  background: '#16100f',
+  background: '#170935',
+  backgroundGlow: '#33137a',
+  halo: 0.3,
   showStats: true,
 };
 
@@ -120,7 +123,13 @@ const CONFIG_HELP = {
   feedPerLog: 'How much the counter goes up when a log reaches the fire. Will change with upgrades later.',
   'button.radius': 'Size of the feed button.',
   'button.y': 'Height of the feed button: 0 = top of the screen, 1 = bottom.',
-  background: 'Background color behind the fire.',
+  background: 'Background colour at the edges of the screen.',
+  backgroundGlow: 'Lighter background colour behind the fire, fading out to the edges.',
+  halo: 'Strength of the soft coloured ring around the fire. 0 = none.',
+  'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
+  'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
+  'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
+  'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
   showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
 };
 
@@ -274,7 +283,7 @@ function outlinedText(text, x, y, size, fill) {
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(3, size / 5);
-  ctx.strokeStyle = '#2b170c';
+  ctx.strokeStyle = '#1a0b3d';
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
@@ -284,14 +293,23 @@ function outlinedText(text, x, y, size, fill) {
 function drawButton() {
   const { x, y, r } = buttonPos();
   const sink = press * 4, sc = 1 - press * 0.05;
-  // Shadow / base.
+  // Glow and shadow / base.
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,160,50,0.85)'; ctx.shadowBlur = 26;
   ctx.fillStyle = '#2b170c';
   ctx.beginPath(); ctx.arc(x, y + 6, r + 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   ctx.save();
   ctx.translate(x, y + sink);
   ctx.scale(sc, sc);
   ctx.fillStyle = '#2b170c';
   ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.fill();
+  // Bright gold ring around the button.
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,200,60,0.9)'; ctx.shadowBlur = 16;
+  ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
   let g = ctx.createLinearGradient(0, -r, 0, r);
   g.addColorStop(0, '#ffb43c'); g.addColorStop(1, '#e0541a');
   ctx.fillStyle = g;
@@ -315,12 +333,14 @@ function drawHud() {
   drawLog(W / 2 - 34, 30, 2, 0);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  outlinedText(String(count), W / 2 - 14, 31, 26, '#ffe7a6');
+  ctx.shadowColor = 'rgba(255,150,40,0.9)'; ctx.shadowBlur = 14;
+  outlinedText(String(count), W / 2 - 14, 31, 26, '#ffcf3f');
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;
     ctx.globalAlpha = 1 - k * k;
-    outlinedText(p.text, p.x, p.y - k * 40, 22 + (k < 0.15 ? (0.15 - k) * 60 : 0), '#ffd21f');
+    outlinedText(p.text, p.x, p.y - k * 40, 22 + (k < 0.15 ? (0.15 - k) * 60 : 0), '#ffcf3f');
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
@@ -340,10 +360,26 @@ function frame() {
   updateFeeding(dt);
   fire.update(dt);
 
-  ctx.fillStyle = CONFIG.background;
+  // Background: lighter behind the fire, darker at the edges, and a soft halo ring.
+  const bg = ctx.createRadialGradient(FIRE_X, FIRE_Y - 130, 20, FIRE_X, FIRE_Y - 130, 330);
+  bg.addColorStop(0, CONFIG.backgroundGlow);
+  bg.addColorStop(1, CONFIG.background);
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
+  if (CONFIG.halo > 0) {
+    // A soft ring: transparent in the middle, coloured around 150, fading out.
+    ctx.save();
+    ctx.globalAlpha = CONFIG.halo;
+    const hg = ctx.createRadialGradient(FIRE_X, FIRE_Y - 125, 90, FIRE_X, FIRE_Y - 125, 200);
+    hg.addColorStop(0, 'rgba(0,0,0,0)');
+    hg.addColorStop(0.55, CONFIG.fire.palette[4] || '#f05ad8');
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(FIRE_X, FIRE_Y - 125, 200, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   // Ground shadow under the fire.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(8,0,24,0.5)';
   ctx.beginPath();
   ctx.ellipse(FIRE_X, FIRE_Y, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -354,17 +390,18 @@ function frame() {
   drawHud();
 
   if (CONFIG.showStats) {
-    ctx.fillStyle = 'rgba(243,230,216,0.75)';
-    ctx.font = '13px system-ui, sans-serif';
+    ctx.font = '600 13px system-ui, sans-serif';
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#7fe8ff';
     ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 64);
+    ctx.fillStyle = '#e2d8ff';
     ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 82);
     ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 100);
   }
   ctx.globalAlpha = 0.4;
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(243,230,216,0.75)';
+  ctx.fillStyle = '#b9a6ff';
   ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
   ctx.globalAlpha = 1;
 
