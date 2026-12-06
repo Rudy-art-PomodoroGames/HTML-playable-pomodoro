@@ -41,7 +41,13 @@
     biteSquash: 0.25,                      // how much the fire squashes on each bite (0.25 = 25% shorter, a bit wider)
     biteBounce: 0.8,                       // 0..1: how much it overshoots (stretches taller) when springing back
     biteWhoosh: 40,                        // how much faster the flame pattern rises right after a bite
-    biteSparks: 6,                         // sparks thrown out of the mouth on each bite
+    biteSparks: 14,                        // particles popping out of the mouth on each bite
+    biteSpeed: 230,                        // their starting speed, in fire pixels per second
+    biteDrag: 6,                           // how fast they slow down (higher = stop sooner)
+    biteLife: 0.7,                         // how long they live, in seconds
+    biteSpread: 140,                       // width of the fan they pop in, in degrees (centred straight up)
+    popColor: '#ffd21f',                   // particle colour: saturated yellow, readable over the white core
+    popEdge: '#b3330c',                    // dark orange edge trailing behind each particle
     sparks: 6,
     glow: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
@@ -93,7 +99,7 @@
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let openNow = 0, biteArmed = false, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     let rowSrc, colSrc, colMid;                     // squash: which source row/column each output pixel reads; colMid: 1 in the middle, 0 at the sides
-    const burst = [];                               // sparks thrown out of the mouth: {x, y, vx, vy, life}
+    const burst = [];                               // particles popped out of the mouth: {x, y, vx, vy, age, life}
     let lastMouth = [0, 0];
 
     // Rebuild everything that depends on size, shape or palette. Only runs when those change.
@@ -293,17 +299,7 @@
       hole(eyeR, ey, eyeRx, eyeRy, false);
       hole(fx, my, mRx, mRy, open < 0.25); // closed = smile (lower half only)
 
-      // Bite sparks: thrown up out of the mouth, drawn in front of the fire.
-      const stepDt = 1 / Math.max(1, cfg.fps);
-      for (let i = burst.length - 1; i >= 0; i--) {
-        const sp = burst[i];
-        sp.life -= stepDt;
-        if (sp.life <= 0) { burst.splice(i, 1); continue; }
-        sp.x += sp.vx * stepDt; sp.y += sp.vy * stepDt; sp.vy += 40 * stepDt;
-        const xi = Math.round(sp.x), yi = Math.round(sp.y);
-        if (xi >= 0 && xi < W && yi >= 0 && yi < H) px[yi * W + xi] = lut[sp.life > 0.25 ? 255 : 200];
-      }
-      lastMouth = [fx, my - mRy];
+      lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
 
       octx.putImageData(img, 0, 0);
       renderMs = renderMs * 0.9 + (performance.now() - t0) * 0.1; // smoothed cost of one fire update
@@ -324,12 +320,30 @@
         flare = cfg.biteFlare;
         squash = cfg.biteSquash;
         squashVel = 0;
+        // Pop: particles fired out of the mouth in a fan, fast, each a bit different.
+        const seed = bites * 977;
+        const spread = cfg.biteSpread * Math.PI / 180;
         for (let i = 0; i < cfg.biteSparks; i++) {
-          const a = hash(Math.floor(t * 1000) + i * 7) - 0.5;
-          burst.push({ x: lastMouth[0] + a * 3, y: lastMouth[1], vx: a * 34, vy: -36 - hash(i * 11 + Math.floor(t * 97)) * 22, life: 0.6 + hash(i * 3 + 1) * 0.35 });
+          const ang = -Math.PI / 2 + (hash(seed + i * 7) - 0.5) * spread;
+          const sp = cfg.biteSpeed * (0.55 + hash(seed + i * 13 + 1) * 0.65);
+          burst.push({
+            x: lastMouth[0] + (hash(seed + i * 5 + 2) - 0.5) * 2, y: lastMouth[1],
+            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+            age: 0, life: cfg.biteLife * (0.7 + hash(seed + i * 3 + 3) * 0.6),
+          });
         }
       }
       if (chewT <= 0) biteArmed = false;
+      // Bite particles move every screen frame (smooth), with drag: fast at first, then slowing down.
+      const drag = Math.exp(-cfg.biteDrag * dt);
+      for (let i = burst.length - 1; i >= 0; i--) {
+        const p = burst[i];
+        p.age += dt;
+        if (p.age >= p.life) { burst.splice(i, 1); continue; }
+        p.vx *= drag; p.vy *= drag;
+        p.vy += 12 * dt;                // a light pull down once they've slowed
+        p.x += p.vx * dt; p.y += p.vy * dt;
+      }
       flare *= Math.exp(-dt * 6);
       // Spring back with an overshoot: squash, stretch taller, settle. Sub-stepped so it's
       // stable at any frame rate.
@@ -361,8 +375,24 @@
       }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(off, Math.round(x - w / 2), Math.round(y - h), w, h);
+      const ox = Math.round(x - w / 2), oy = Math.round(y - h);
+      ctx.drawImage(off, ox, oy, w, h);
       ctx.imageSmoothingEnabled = smooth;
+
+      // Bite particles, snapped to the fire's pixel grid so they match its pixels.
+      // A dark edge pixel trails behind each one so the yellow reads even over the white core.
+      for (const p of burst) {
+        const k = p.age / p.life;
+        const size = k < 0.35 ? 2 : 1;                 // big at the pop, then small
+        const gx = Math.round(p.x), gy = Math.round(p.y);
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        const tx = Math.round(gx - (p.vx / sp) * size), ty = Math.round(gy - (p.vy / sp) * size);
+        ctx.fillStyle = cfg.popEdge;
+        ctx.fillRect(ox + tx * s, oy + ty * s, size * s, size * s);
+        if (size > 1) ctx.fillRect(ox + (gx - 1) * s, oy + (gy - 1) * s, (size + 2) * s, (size + 2) * s); // dark border while big
+        ctx.fillStyle = k < 0.75 ? cfg.popColor : cfg.popEdge;  // turns dark just before vanishing
+        ctx.fillRect(ox + gx * s, oy + gy * s, size * s, size * s);
+      }
     }
 
     build();
@@ -374,6 +404,7 @@
       get renderMs() { return renderMs; },
       get bites() { return bites; },
       get squash() { return squash; },
+      get particles() { return burst.length; },
     };
   }
 

@@ -3,7 +3,7 @@
 // costs per update, and every value in the ⚙ panel. Tap the screen to make it chew.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 5;
+const BUILD = 6;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -24,7 +24,8 @@ const CONFIG = {
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: -100,
-    biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40, biteSparks: 6,
+    biteFlare: 40, biteSquash: 0.25, biteBounce: 0.8, biteWhoosh: 40, biteSparks: 14,
+    biteSpeed: 230, biteDrag: 6, biteLife: 0.7, biteSpread: 140, popColor: '#ffd21f', popEdge: '#b3330c',
     sparks: 6,
     glow: 0.35,
     palette: ['#1f0b10', '#4a1118', '#8c1d1c', '#cc3a1a', '#f2701f', '#ffae35', '#ffe27a', '#fff8d6'],
@@ -65,7 +66,13 @@ const CONFIG_HELP = {
   'fire.biteSquash': 'How much the fire squashes on each bite. 0.25 = 25% shorter and a bit wider. The fire is recomputed squashed (feet on the ground, face moving with it), not stretched.',
   'fire.biteBounce': '0 to 1: how much it overshoots when springing back from a bite (stretching taller before settling). 0 = no overshoot.',
   'fire.biteWhoosh': 'How much faster the flame pattern rises right after a bite, like a whoosh.',
-  'fire.biteSparks': 'Sparks thrown out of the mouth on each bite.',
+  'fire.biteSparks': 'Number of particles popping out of the mouth on each bite.',
+  'fire.biteSpeed': 'Starting speed of the bite particles, in fire pixels per second. They start fast and slow down.',
+  'fire.biteDrag': 'How fast the bite particles slow down. Higher = they stop sooner, closer to the mouth.',
+  'fire.biteLife': 'How long the bite particles live, in seconds (each one varies a little).',
+  'fire.biteSpread': 'Width of the fan the particles pop in, in degrees, centred straight up. 360 = all around.',
+  'fire.popColor': 'Colour of the bite particles. A saturated yellow stays readable over the white-hot core.',
+  'fire.popEdge': 'Dark edge colour around and behind each particle, so it stands out from the fire.',
   'fire.sparks': 'Number of hot pixels rising off the flame.',
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
   'fire.palette': 'Fire colors from darkest (edges) to brightest (white-hot core). The first one is not used.',
