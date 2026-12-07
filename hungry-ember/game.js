@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 22;
+const BUILD = 23;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -47,6 +47,7 @@ const CONFIG = {
     colliderRadius: 5,                // how big the log is for the flame (fire pixels)
   },
   feedPerLog: 1,
+  haptics: { on: true, onTap: true, onBite: true, tapMs: 12, biteMs: 30 },
   button: { radius: 57, y: 0.885 },
   background: '#170935',
   backgroundGlow: '#33137a',
@@ -122,6 +123,11 @@ const CONFIG_HELP = {
   'throw.arcMax': 'Highest arc of a thrown log. Each throw picks a height in between.',
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
   'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
+  'haptics.on': 'Phone haptics (vibration ticks). Android: real vibration. iPhone (Safari or Chrome): a small system tick, which Apple only allows during a tap. Usually not available inside ad networks.',
+  'haptics.onTap': 'Tick when tapping the feed button. Works on Android and iPhone.',
+  'haptics.onBite': 'Tick when a log reaches the fire and it bites. Works on Android; on iPhone it may stay silent, because the bite happens after the tap.',
+  'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
+  'haptics.biteMs': 'Length of the bite vibration on Android, in milliseconds.',
   feedPerLog: 'How much the counter goes up when a log reaches the fire. Will change with upgrades later.',
   'button.radius': 'Size of the feed button.',
   'button.y': 'Height of the feed button: 0 = top of the screen, 1 = bottom.',
@@ -217,6 +223,28 @@ function drawLog(x, y, px, rot) {
   ctx.restore();
 }
 
+// ---- Haptics -------------------------------------------------------------------
+// Android: navigator.vibrate. iPhone (any browser, they all use Safari's engine): there is
+// no vibration API, but toggling a hidden <input type=checkbox switch> plays the system
+// haptic tick (iOS 18+). Apple only allows it inside a user tap.
+let iosSwitch = null;
+function haptic(ms) {
+  if (!CONFIG.haptics.on) return;
+  if (typeof navigator.vibrate === 'function') { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } return; }
+  if (!iosSwitch) {
+    iosSwitch = document.createElement('label');
+    iosSwitch.setAttribute('aria-hidden', 'true');
+    iosSwitch.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    input.tabIndex = -1;
+    iosSwitch.appendChild(input);
+    document.body.appendChild(iosSwitch);
+  }
+  iosSwitch.click();
+}
+
 // ---- Feeding ------------------------------------------------------------------
 
 let count = 0;
@@ -246,7 +274,11 @@ canvas.addEventListener('pointerdown', (e) => {
   const r = canvas.getBoundingClientRect();
   const x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
   const b = buttonPos();
-  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) { press = 1; throwLog(); }
+  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
+    press = 1;
+    throwLog();
+    if (CONFIG.haptics.onTap) haptic(CONFIG.haptics.tapMs);
+  }
 });
 
 function updateFeeding(dt) {
@@ -266,6 +298,7 @@ function updateFeeding(dt) {
     if (u >= 1) {
       logs.splice(i, 1);
       fire.chew(CONFIG.chewSeconds);                            // bite on arrival
+      if (CONFIG.haptics.onBite) haptic(CONFIG.haptics.biteMs);
       count += CONFIG.feedPerLog;
       popups.push({ x: targetX, y: o.oy + o.s * 6, age: 0, text: `+${CONFIG.feedPerLog}` });
       continue;
