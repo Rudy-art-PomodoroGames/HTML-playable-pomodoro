@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 25;
+const BUILD = 26;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -167,38 +167,84 @@ const fire = EmberFire.create(CONFIG.fire);
 
 // ---- Pixel-art log (built pixel by pixel; replaceable in 🎨) ------------------
 
-const LOG_W = 14, LOG_H = 8;
-// Hand-drawn pixel map. o outline · R end-grain rim · L end-grain light · C heart
-// h bark highlight · l bark light · m bark mid · d bark dark (grooves, underside)
-const LOG_MAP = [
-  '.oooooooooooo.',
-  'oRRRohhhhhhhho',
-  'oRLLRllllllllo',
-  'oRLCLRmmdmmmmo',
-  'oRLCLRmmdmmomo',
-  'oRLLRmmmdmmmmo',
-  'oRRRoddddddddo',
-  '.oooooooooooo.',
-];
-const LOG_PAL = {
-  o: '#2b170c', R: '#c98a4b', L: '#f0cf98', C: '#a86e36',
-  h: '#c4853f', l: '#a3672f', m: '#7d4a24', d: '#5b3319',
-};
+// The log is drawn at 3× pixel density (42×24) but shown at the same size as before
+// (14×8 "game pixels"), so it's rounder and more detailed.
+const LOG_RES = 3;
+const LOG_W = 42, LOG_H = 24;              // sprite pixels
+const LOG_GW = LOG_W / LOG_RES;            // width in game pixels (14), used for sizing on screen
 function makeLogSprite() {
   const c = document.createElement('canvas');
   c.width = LOG_W; c.height = LOG_H;
   const g = c.getContext('2d');
-  LOG_MAP.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === '.') return;
-    g.fillStyle = LOG_PAL[ch];
+  const P = {
+    o: '#2a1409',                                                       // outline
+    b0: '#d8a05a', b1: '#b77836', b2: '#93582b', b3: '#6e3e1c', b4: '#4f2a12',   // bark, light to dark
+    rim: '#7a4520',                                                     // bark ring around the cut end
+    sap: '#f6dfae', r1: '#f0cf98', r2: '#b67d44', heart: '#a0652f', crack: '#5a3216',
+  };
+  const grid = Array.from({ length: LOG_H }, () => Array(LOG_W).fill(null));
+  const hsh = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const cy = 11.5, ry = 10.5, ex = 6.5, erx = 5.6, endX = 38, endRx = 3;
+
+  // Bark body: a cylinder, lit from the top. Grooves wobble along the length.
+  for (let y = 0; y < LOG_H; y++) {
+    const v = (y + 0.5 - cy) / ry;                   // -1 top .. 1 bottom
+    if (Math.abs(v) > 1) continue;
+    for (let x = Math.floor(ex); x < LOG_W; x++) {
+      if (x + 0.5 > endX) {                          // rounded far end
+        const dx = (x + 0.5 - endX) / endRx;
+        if (dx * dx + v * v > 1) continue;
+      }
+      let shade = v < -0.62 ? 0 : v < -0.2 ? 1 : v < 0.38 ? 2 : v < 0.78 ? 3 : 4;
+      // Grooves: wavy darker streaks running along the log.
+      for (const gy of [-0.35, 0.15, 0.55]) {
+        const wob = Math.sin(x * 0.45 + gy * 9) * 0.07;
+        const dash = Math.sin(x * 0.7 + gy * 13) > -0.35;                     // broken, not one long line
+        if (dash && Math.abs(v - gy - wob) < 0.07) shade = Math.min(4, shade + 1);
+      }
+      if (shade <= 2 && hsh(x, y) > 0.93) shade = Math.max(0, shade - 1);    // light flecks
+      if (x + 0.5 > endX - 1.5 && shade < 4) shade++;                        // darker toward the far end
+      grid[y][x] = 'b' + shade;
+    }
+  }
+  // A knot on the side.
+  for (let y = 4; y <= 10; y++) for (let x = 24; x <= 31; x++) {
+    const d = Math.hypot((x + 0.5 - 27.5) / 2.6, (y + 0.5 - 7) / 1.8);
+    if (d <= 1 && grid[y][x]) grid[y][x] = d < 0.45 ? 'b4' : d < 0.75 ? 'b2' : 'b4';
+  }
+  // The cut end: bark rim, sapwood, growth rings, darker heart, and a small crack.
+  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < 14; x++) {
+    const dx = (x + 0.5 - ex) / erx, dy = (y + 0.5 - cy) / ry, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1) continue;
+    let col;
+    if (d > 0.88) col = 'rim';
+    else if (d > 0.76) col = 'sap';
+    else if (d < 0.16) col = 'heart';
+    else col = Math.floor(d * 6.5) % 2 ? 'r2' : 'r1';   // a few clear growth rings
+    const ang = Math.atan2(dy, dx);
+    if (d > 0.2 && d < 0.72 && Math.abs(ang - 0.9) < 0.16) col = 'crack';
+    if (col === 'sap' && dx + dy > 0.7) col = 'r1';                         // a bit darker lower-right
+    grid[y][x] = col;
+  }
+  // 1px outline around everything.
+  const filled = grid.map((r) => r.map((v) => v !== null));
+  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < LOG_W; x++) {
+    if (filled[y][x]) continue;
+    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (filled[y + ay] && filled[y + ay][x + ax]) { grid[y][x] = 'o'; break; }
+    }
+  }
+  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < LOG_W; x++) {
+    if (!grid[y][x]) continue;
+    g.fillStyle = P[grid[y][x]];
     g.fillRect(x, y, 1, 1);
-  }));
+  }
   return c;
 }
 const logSprite = makeLogSprite();
 
 const ASSETS = [
-  { key: 'log', label: 'Log (thrown food and button icon)', size: `${LOG_W}×${LOG_H} pixel art, or any size (keeps its proportions)`,
+  { key: 'log', label: 'Log (thrown food and button icon)', size: `${LOG_W}×${LOG_H} pixel art (shown like ${LOG_GW}×${LOG_H / LOG_RES}), or any size (keeps its proportions)`,
     draw: (c, w, h) => { c.imageSmoothingEnabled = false; const sc = Math.floor(Math.min(w / LOG_W, h / LOG_H)); c.drawImage(logSprite, (w - LOG_W * sc) / 2, (h - LOG_H * sc) / 2, LOG_W * sc, LOG_H * sc); } },
 ];
 if (window.AssetPanel) {
@@ -216,7 +262,7 @@ const logImage = () => (window.AssetPanel && AssetPanel.image('log')) || logSpri
 // Draw the log centred at (x, y), `px` screen units per log pixel, rotated by `rot`.
 function drawLog(x, y, px, rot) {
   const img = logImage();
-  const lw = LOG_W * px, lh = (img.height / img.width) * lw;
+  const lw = LOG_GW * px, lh = (img.height / img.width) * lw;   // px = size of one game pixel
   ctx.save();
   ctx.translate(x, y);
   if (rot) ctx.rotate(rot);
@@ -372,7 +418,7 @@ function drawButton() {
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.48, r * 0.42, r * 0.16, -0.25, 0, Math.PI * 2); ctx.fill();
   // The log icon.
-  drawLog(0, r * 0.06, Math.max(2, Math.floor((r * 1.4) / LOG_W)), -0.12);
+  drawLog(0, r * 0.06, Math.max(2, Math.floor((r * 1.4) / LOG_GW)), -0.12);
   ctx.restore();
 }
 
