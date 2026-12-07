@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 27;
+const BUILD = 28;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -24,7 +24,7 @@ const CONFIG = {
     eyeSpacing: 0.4, eyeY: -0.07, eyeW: 0.17, eyeH: 0.21,
     blinkEvery: 3.5,
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
-    hue: 0, colorSteps: 7,
+    hue: 0, colorSteps: 5,
     rimColor: '#45dcff', rimWidth: 22, rimSide: 1, holeColor: '#1a0b3d',
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
@@ -111,7 +111,7 @@ const CONFIG_HELP = {
   'fire.heatPerFeed': 'Heat added by each log, from 0 to 1. 0.4 = about 3 logs in a row reach full heat.',
   'fire.heatDecay': 'How fast the fire cools back down, in heat per second. 0.35 = from full heat to normal in about 3 seconds.',
   'fire.hue': 'Turns the colour of the whole fire around the colour wheel, in degrees (0 = original). The rim light, glow and bite particles turn with it.',
-  'fire.colorSteps': 'How many colour bands the flame uses, from dark edge to white-hot core. 7 = original; fewer = bolder and more graphic, more = smoother.',
+  'fire.colorSteps': 'How many colour bands the flame uses, from dark edge to white-hot core. 5 by default; fewer = bolder and more graphic, more = smoother.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
   chewSeconds: 'How long the fire bites when a log arrives. Each bite takes about 0.33 s: 0.33 = 1 bite, 1 = 3 bites. The chews come after.',
   'fire.objDent': 'How strongly a flying log pushes the flame away: the flame dents and parts around it.',
