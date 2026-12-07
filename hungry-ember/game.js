@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 26;
+const BUILD = 27;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -12,7 +12,7 @@ const CONFIG = {
   fire: {
     width: 36, height: 48,
     pixelScale: 6,
-    resolution: 1,
+    resolution: 2,
     fps: 20,
     bodyRadius: 0.34,
     tipStretch: 2.4,
