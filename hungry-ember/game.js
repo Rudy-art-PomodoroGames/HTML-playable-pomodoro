@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 23;
+const BUILD = 24;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -225,24 +225,26 @@ function drawLog(x, y, px, rot) {
 
 // ---- Haptics -------------------------------------------------------------------
 // Android: navigator.vibrate. iPhone (any browser, they all use Safari's engine): there is
-// no vibration API, but toggling a hidden <input type=checkbox switch> plays the system
-// haptic tick (iOS 18+). Apple only allows it inside a user tap.
-let iosSwitch = null;
+// no vibration API, but clicking a <label> around an <input type=checkbox switch> plays
+// the system haptic tick (iOS 18+). iPhone only allows it from a completed tap (a "click"
+// event), not from "finger down", so the iPhone tick is fired from the click handler below.
+const canVibrate = typeof navigator.vibrate === 'function';
+function iosTick() {
+  const label = document.createElement('label');
+  label.setAttribute('aria-hidden', 'true');
+  label.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.setAttribute('switch', '');
+  label.appendChild(input);
+  document.head.appendChild(label);
+  label.click();
+  document.head.removeChild(label);
+}
 function haptic(ms) {
   if (!CONFIG.haptics.on) return;
-  if (typeof navigator.vibrate === 'function') { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } return; }
-  if (!iosSwitch) {
-    iosSwitch = document.createElement('label');
-    iosSwitch.setAttribute('aria-hidden', 'true');
-    iosSwitch.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('switch', '');
-    input.tabIndex = -1;
-    iosSwitch.appendChild(input);
-    document.body.appendChild(iosSwitch);
-  }
-  iosSwitch.click();
+  if (canVibrate) { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } return; }
+  iosTick();   // only plays when called during a completed tap
 }
 
 // ---- Feeding ------------------------------------------------------------------
@@ -277,8 +279,16 @@ canvas.addEventListener('pointerdown', (e) => {
   if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
     press = 1;
     throwLog();
-    if (CONFIG.haptics.onTap) haptic(CONFIG.haptics.tapMs);
+    if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);   // Android: right away
   }
+});
+
+canvas.addEventListener('click', (e) => {
+  if (canVibrate || !CONFIG.haptics.onTap) return;
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
+  const b = buttonPos();
+  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) haptic(0);   // iPhone: tick on the completed tap
 });
 
 function updateFeeding(dt) {
