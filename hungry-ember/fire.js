@@ -19,7 +19,8 @@
 (function () {
   const DEFAULTS = {
     width: 36, height: 48,                 // fire grid, in fire pixels
-    pixelScale: 6,                         // canvas units per fire pixel
+    pixelScale: 6,                         // canvas units per fire pixel (at resolution 1)
+    resolution: 1,                         // pixel density: 2 = twice as many (smaller) pixels, same size on screen
     fps: 20,                               // fire updates per second
     bodyRadius: 0.34,                      // round body radius, as a share of the grid width
     tipStretch: 2.4,                       // how tall the flame above the body is
@@ -141,7 +142,7 @@
     // Use the caller's object itself (filled with defaults) so live edits apply.
     const cfg = userCfg || {};
     for (const k of Object.keys(DEFAULTS)) if (!(k in cfg)) cfg[k] = Array.isArray(DEFAULTS[k]) ? DEFAULTS[k].slice() : DEFAULTS[k];
-    let W, H, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
+    let W, H, res = 1, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
@@ -156,7 +157,10 @@
 
     // Rebuild everything that depends on size, shape or palette. Only runs when those change.
     function build() {
-      W = cfg.width | 0; H = cfg.height | 0;
+      // Resolution: more (smaller) pixels for the same flame. Everything sized in fire pixels is
+      // scaled by `res`, and the noise is read in resolution-1 units, so the flame keeps its look.
+      res = Math.max(0.25, Math.min(4, cfg.resolution || 1));
+      W = Math.max(4, Math.round(cfg.width * res)); H = Math.max(4, Math.round(cfg.height * res));
       off = document.createElement('canvas');
       off.width = W; off.height = H;
       octx = off.getContext('2d');
@@ -210,7 +214,7 @@
     }
 
     function signature() {
-      return [cfg.width, cfg.height, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.holeColor].join('|');
+      return [cfg.width, cfg.height, cfg.resolution, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.holeColor].join('|');
     }
 
     // Clear a happy-eye caret "^" (a hole in the fire), centred on fire pixel (ex, ey):
@@ -218,7 +222,7 @@
     function caret(ex, ey, rx) {
       const hw = Math.max(2, Math.round(rx * cfg.happyWidth));
       const cx = Math.round(ex - 0.5), base = Math.round(ey + hw * 0.5 - 0.5);
-      const thick = Math.max(1, Math.round(cfg.happyThickness));
+      const thick = Math.max(1, Math.round(cfg.happyThickness * res));
       for (let i = 0; i <= hw; i++) {
         const y = base - i;
         for (let k = 0; k < thick; k++) {
@@ -329,7 +333,7 @@
       // Sideways sway per row, stronger toward the tip.
       for (let y = 0; y < H; y++) {
         const up = Math.max(0, (cy - y) / (R * cfg.tipStretch));
-        rowSway[y] = Math.round(Math.sin(t * cfg.swaySpeed + y * 0.22) * cfg.sway * up * up);
+        rowSway[y] = Math.round(Math.sin(t * cfg.swaySpeed + (y / res) * 0.22) * cfg.sway * res * up * up);
       }
 
       // Face geometry (follows the sway at face height).
@@ -347,7 +351,7 @@
       // Face field: 1 right at the eyes and mouth, fading to 0 within faceMargin pixels,
       // stretched upward by faceWake so the flame keeps flowing around them as it rises.
       if (faceBox) for (let y = faceBox[1]; y <= faceBox[3]; y++) face.fill(0, y * W + faceBox[0], y * W + faceBox[2] + 1);
-      const m = Math.max(0.5, cfg.faceMargin), wake = Math.max(1, cfg.faceWake);
+      const m = Math.max(0.5, cfg.faceMargin * res), wake = Math.max(1, cfg.faceWake);
       let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
       for (const [hx, hy, rx, ry] of holes) {
         bx0 = Math.min(bx0, Math.floor(hx - rx - m)); bx1 = Math.max(bx1, Math.ceil(hx + rx + m));
@@ -374,7 +378,7 @@
       for (const [x0, y0, x1, y1] of obstBoxes) for (let y = y0; y <= y1; y++) obst.fill(0, y * W + x0, y * W + x1 + 1);
       obstBoxes = [];
       for (const ob of obstacles) {
-        const om = Math.max(0.5, cfg.objMargin), ow = Math.max(1, cfg.objWake), orr = ob.r;
+        const om = Math.max(0.5, cfg.objMargin * res), ow = Math.max(1, cfg.objWake), orr = ob.r * res;
         const x0 = Math.max(0, Math.floor(ob.x - orr - om)), x1 = Math.min(W - 1, Math.ceil(ob.x + orr + om));
         const y0 = Math.max(0, Math.floor(ob.y - orr - om * ow)), y1 = Math.min(H - 1, Math.ceil(ob.y + orr + om));
         if (x0 > x1 || y0 > y1) continue;   // not over the fire yet
@@ -392,17 +396,19 @@
           }
         }
       }
-      const dent = cfg.objDent, opart = cfg.objPart, ocool = cfg.objCool;
+      const dent = cfg.objDent, opart = cfg.objPart * res, ocool = cfg.objCool;
       const rimW = cfg.rimColor ? cfg.rimWidth : 0, rimSide = cfg.rimSide < 0 ? -1 : 1;
 
-      const calm = cfg.faceCalm, part = cfg.facePart, fheat = cfg.faceHeat;
+      const calm = cfg.faceCalm, part = cfg.facePart * res, fheat = cfg.faceHeat;
+      const inv = 1 / res;
       const myRow = Math.round(my);
       for (let y = 0; y < H; y++) {
         const sy = rowSrc[y], s = rowSway[y], row = y * W;
         if (sy < 0) { px.fill(0, row, row + W); continue; }    // above the squashed flame
         const k = rowK[sy], srow = sy * W;
         const fl = flare * (y <= myRow ? 1 : 0.35);          // a bite flares the flame, mostly above the mouth
-        const ny1 = ((y + rise) & mask) * NOISE, ny2 = ((y + rise2) & mask) * NOISE;
+        const yb = Math.floor(y * inv);                       // noise read in resolution-1 units
+        const ny1 = ((yb + rise) & mask) * NOISE, ny2 = ((yb + rise2) & mask) * NOISE;
         for (let x = 0; x < W; x++) {
           const bx = x - s;
           const cx2 = bx < 0 || bx >= W ? -1 : colSrc[bx];
@@ -414,7 +420,8 @@
           // Near the face (and thrown objects), the flame pattern is pushed aside so it parts around them.
           let nx = f > 0 ? x + (x < fx ? -1 : 1) * Math.round(f * part) : x;
           if (oa > 0) nx += Math.round(ov * opart);
-          const n = n1[ny1 + (nx & mask)] * 0.62 + n2[ny2 + ((nx + 21) & mask)] * 0.38; // 0..255
+          const nb = Math.floor(nx * inv);
+          const n = n1[ny1 + (nb & mask)] * 0.62 + n2[ny2 + ((nb + 21) & mask)] * 0.38; // 0..255
           let flick = (n - 150) * k * 2.2;
           if (f > 0) flick *= 1 - f * calm;                  // calmer, smoother flow around the face
           if (b + flick < 18) { px[row + x] = 0; continue; } // outside the flame this tick
@@ -433,7 +440,7 @@
       for (let i = 0; i < cfg.sparks; i++) {
         const life = 1.1 + hash(i * 31 + 5) * 0.9;
         const ph = ((t + hash(i * 17 + 3) * life) % life) / life;
-        const sx = Math.round(W / 2 + (hash(i * 13 + 1) - 0.5) * R * 1.2 + Math.sin(t * 3 + i) * 1.5);
+        const sx = Math.round(W / 2 + (hash(i * 13 + 1) - 0.5) * R * 1.2 + Math.sin(t * 3 + i) * 1.5 * res);
         const sy = Math.round(cy - R * cfg.tipStretch * 0.4 - ph * (cy - 1));
         if (sx >= 0 && sx < W && sy >= 0 && sy < H && px[sy * W + sx] === 0) {
           px[sy * W + sx] = lut[ph < 0.5 ? 240 : 150];
@@ -510,9 +517,9 @@
         const spread = cfg.biteSpread * Math.PI / 180;
         for (let i = 0; i < cfg.biteSparks; i++) {
           const ang = -Math.PI / 2 + (hash(seed + i * 7) - 0.5) * spread;
-          const sp = cfg.biteSpeed * (0.55 + hash(seed + i * 13 + 1) * 0.65);
+          const sp = cfg.biteSpeed * res * (0.55 + hash(seed + i * 13 + 1) * 0.65);
           burst.push({
-            x: lastMouth[0] + (hash(seed + i * 5 + 2) - 0.5) * 2, y: lastMouth[1],
+            x: lastMouth[0] + (hash(seed + i * 5 + 2) - 0.5) * 2 * res, y: lastMouth[1],
             vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
             age: 0, life: cfg.biteLife * (0.7 + hash(seed + i * 3 + 3) * 0.6),
             nseed: Math.floor(hash(seed + i * 17 + 4) * NOISE),  // where this particle reads the noise
@@ -528,14 +535,14 @@
         p.age += dt;
         if (p.age >= p.life) { burst.splice(i, 1); continue; }
         p.vx *= drag; p.vy *= drag;
-        p.vy += 12 * dt;                // a light pull down once they've slowed
+        p.vy += 12 * res * dt;          // a light pull down once they've slowed
         // Turbulence: a smooth noise field (the fire's own tables) that drifts over time,
         // so each particle curls and wobbles instead of flying straight.
         if (cfg.popNoise) {
           const nsz = cfg.popNoiseSize * 2, m = NOISE - 1;
-          const qx = (Math.floor(p.x * nsz + p.nseed) & m), qy = (Math.floor(p.y * nsz + t * 24) & m);
-          p.vx += ((n1[qy * NOISE + qx] - 128) / 128) * cfg.popNoise * dt;
-          p.vy += ((n2[((qy + 32) & m) * NOISE + qx] - 128) / 128) * cfg.popNoise * dt;
+          const qx = (Math.floor((p.x / res) * nsz + p.nseed) & m), qy = (Math.floor((p.y / res) * nsz + t * 24) & m);
+          p.vx += ((n1[qy * NOISE + qx] - 128) / 128) * cfg.popNoise * res * dt;
+          p.vy += ((n2[((qy + 32) & m) * NOISE + qx] - 128) / 128) * cfg.popNoise * res * dt;
         }
         p.x += p.vx * dt; p.y += p.vy * dt;
       }
@@ -553,7 +560,7 @@
     }
 
     function draw(ctx, x, y) {
-      const s = cfg.pixelScale, w = W * s, h = H * s;
+      const s = cfg.pixelScale / res, w = W * s, h = H * s;   // smaller pixels at higher resolution, same size overall
       if (cfg.glow + heat * cfg.eatGlow > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, cfg.glow + heat * cfg.eatGlow);   // glows more while eating
@@ -572,7 +579,7 @@
       // A dark edge pixel trails behind each one so the yellow reads even over the white core.
       for (const p of burst) {
         const k = p.age / p.life;
-        const size = k < 0.35 ? 2 : 1;                 // big at the pop, then small
+        const size = Math.max(1, Math.round((k < 0.35 ? 2 : 1) * res));   // big at the pop, then small
         const gx = Math.round(p.x), gy = Math.round(p.y);
         const sp = Math.hypot(p.vx, p.vy) || 1;
         const tx = Math.round(gx - (p.vx / sp) * size), ty = Math.round(gy - (p.vy / sp) * size);
@@ -608,7 +615,7 @@
       // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
       setObstacles(list) { obstacles = list || []; },
       // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.
-      origin(x, y) { const sc = cfg.pixelScale; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y - H * sc), s: sc }; },
+      origin(x, y) { const sc = cfg.pixelScale / res; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y - H * sc), s: sc }; },
       // The mouth's position in fire pixels (follows sway and squash).
       get mouthPos() { return lastMouth; },
       get particleList() { return burst; },   // read-only use (debug, tests)

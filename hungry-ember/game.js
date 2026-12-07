@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 24;
+const BUILD = 25;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -12,6 +12,7 @@ const CONFIG = {
   fire: {
     width: 36, height: 48,
     pixelScale: 6,
+    resolution: 1,
     fps: 20,
     bodyRadius: 0.34,
     tipStretch: 2.4,
@@ -59,6 +60,7 @@ const CONFIG_HELP = {
   'fire.width': 'Fire grid width, in fire pixels. Smaller = chunkier pixels and cheaper. Applies right away.',
   'fire.height': 'Fire grid height, in fire pixels. Applies right away.',
   'fire.pixelScale': 'How big one fire pixel is on screen. 6 = each fire pixel covers 6×6 game units.',
+  'fire.resolution': 'Pixel density of the flame, same size on screen: 2 = twice as many smaller pixels (finer), 0.5 = big chunky pixels. Costs more CPU as it goes up (2 = about 4× the pixels).',
   'fire.fps': 'How many times per second the fire is recomputed. 12–20 looks right for pixel art and saves battery.',
   'fire.bodyRadius': 'Size of the round body, as a share of the grid width.',
   'fire.tipStretch': 'How tall the flame rises above the body. 1 = round blob, 2+ = tall flame.',
@@ -154,7 +156,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
-    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1] },
+    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette'],   // the colours are set with the hue and colour-steps sliders
     mount: canvas.parentElement,
     onRestart: () => { count = 0; logs.length = 0; popups.length = 0; },
@@ -450,7 +452,7 @@ function frame() {
     ctx.fillStyle = '#7fe8ff';
     ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 64);
     ctx.fillStyle = '#e2d8ff';
-    ctx.fillText(`grid ${CONFIG.fire.width}×${CONFIG.fire.height} @ ${CONFIG.fire.fps} fps`, 54, 82);
+    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @ ${CONFIG.fire.fps} fps`, 54, 82);
     ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 100);
   }
   ctx.globalAlpha = 0.4;
