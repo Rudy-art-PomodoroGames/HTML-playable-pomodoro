@@ -4,7 +4,7 @@
 // the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 21;
+const BUILD = 22;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -50,7 +50,7 @@ const CONFIG = {
   button: { radius: 57, y: 0.885 },
   background: '#170935',
   backgroundGlow: '#33137a',
-  halo: 0,
+  backgroundHue: 0,
   showStats: true,
 };
 
@@ -107,7 +107,7 @@ const CONFIG_HELP = {
   'fire.eatGlow': 'How much the glow around the fire grows when it eats, at full heat (added to glow).',
   'fire.heatPerFeed': 'Heat added by each log, from 0 to 1. 0.4 = about 3 logs in a row reach full heat.',
   'fire.heatDecay': 'How fast the fire cools back down, in heat per second. 0.35 = from full heat to normal in about 3 seconds.',
-  'fire.hue': 'Turns the colour of the whole fire around the colour wheel, in degrees (0 = original). The rim light, glow, halo and bite particles turn with it.',
+  'fire.hue': 'Turns the colour of the whole fire around the colour wheel, in degrees (0 = original). The rim light, glow and bite particles turn with it.',
   'fire.colorSteps': 'How many colour bands the flame uses, from dark edge to white-hot core. 7 = original; fewer = bolder and more graphic, more = smoother.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
   chewSeconds: 'How long the fire bites when a log arrives. Each bite takes about 0.33 s: 0.33 = 1 bite, 1 = 3 bites. The chews come after.',
@@ -127,7 +127,7 @@ const CONFIG_HELP = {
   'button.y': 'Height of the feed button: 0 = top of the screen, 1 = bottom.',
   background: 'Background colour at the edges of the screen.',
   backgroundGlow: 'Lighter background colour behind the fire, fading out to the edges.',
-  halo: 'Strength of the soft coloured ring around the fire. 0 = none.',
+  backgroundHue: 'Turns both background colours around the colour wheel together, in degrees (0 = original).',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -148,7 +148,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
-    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1] },
+    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1] },
     hide: ['fire.palette'],   // the colours are set with the hue and colour-steps sliders
     mount: canvas.parentElement,
     onRestart: () => { count = 0; logs.length = 0; popups.length = 0; },
@@ -347,6 +347,28 @@ function drawHud() {
   ctx.textBaseline = 'alphabetic';
 }
 
+// Background colours after backgroundHue. Only recomputed when a colour or the hue changes.
+let bgSig = '', bgCols = ['#000', '#000'];
+function hueRotateHex(hex, deg) {
+  let r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (!deg || mx === mn) return hex;
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  let h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6;
+  h = (h + deg / 360 + 1) % 1;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return '#' + [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+function backgroundColors() {
+  const sig = CONFIG.background + CONFIG.backgroundGlow + CONFIG.backgroundHue;
+  if (sig !== bgSig) {
+    bgSig = sig;
+    bgCols = [hueRotateHex(CONFIG.background, CONFIG.backgroundHue), hueRotateHex(CONFIG.backgroundGlow, CONFIG.backgroundHue)];
+  }
+  return bgCols;
+}
+
 // ---- Loop --------------------------------------------------------------------
 
 let last = performance.now();
@@ -361,24 +383,13 @@ function frame() {
   updateFeeding(dt);
   fire.update(dt);
 
-  // Background: lighter behind the fire, darker at the edges, and a soft halo ring.
+  // Background: lighter behind the fire, darker at the edges, turned by backgroundHue.
+  const [bgEdge, bgMid] = backgroundColors();
   const bg = ctx.createRadialGradient(FIRE_X, FIRE_Y - 130, 20, FIRE_X, FIRE_Y - 130, 330);
-  bg.addColorStop(0, CONFIG.backgroundGlow);
-  bg.addColorStop(1, CONFIG.background);
+  bg.addColorStop(0, bgMid);
+  bg.addColorStop(1, bgEdge);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
-  if (CONFIG.halo > 0) {
-    // A soft ring: transparent in the middle, coloured around 150, fading out.
-    ctx.save();
-    ctx.globalAlpha = CONFIG.halo;
-    const hg = ctx.createRadialGradient(FIRE_X, FIRE_Y - 125, 90, FIRE_X, FIRE_Y - 125, 200);
-    hg.addColorStop(0, 'rgba(0,0,0,0)');
-    hg.addColorStop(0.55, fire.color(0.55));
-    hg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = hg;
-    ctx.beginPath(); ctx.arc(FIRE_X, FIRE_Y - 125, 200, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
   // Ground shadow under the fire.
   ctx.fillStyle = 'rgba(8,0,24,0.5)';
   ctx.beginPath();
