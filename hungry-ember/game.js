@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 29;
+const BUILD = 30;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -33,6 +33,7 @@ const CONFIG = {
     objDent: 150, objMargin: 3, objWake: 2.5, objPart: 3, objCool: -70,
     biteFlare: 65, biteSquash: 0.2, biteBounce: 0.8, biteWhoosh: 43,
     swallowHold: 0.32, swallowSquash: 0.32, swallowStretch: 0.3, smileTime: 0.7, smileSize: 1.5,
+    arriveOpen: 1.5, arriveScale: 0.08, arriveDrop: 7, arriveBounce: 0.7,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 2,
     biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
@@ -59,6 +60,7 @@ const CONFIG = {
   },
   chewDamage: 3,
   perfectRadius: 34,
+  perfectRing: { color: '#7ff6ff', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
   throw: {
     minTime: 0.6, maxTime: 0.85,      // flight time of a log, in seconds (random in between)
     arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
@@ -145,6 +147,16 @@ const CONFIG_HELP = {
   'food.maxPuff': 'The fullest the flame can get, however much it holds.',
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
   chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
+  'perfectRing.color': 'Colour of the glowing ring that pops around the flame on a Perfect.',
+  'perfectRing.time': 'How long the Perfect ring lasts, in seconds.',
+  'perfectRing.startSize': 'Perfect ring size when it appears, compared to the flame width.',
+  'perfectRing.endSize': 'Perfect ring size when it fades out, compared to the flame width.',
+  'perfectRing.width': 'Thickness of the Perfect ring.',
+  'perfectRing.brightness': 'How bright the Perfect ring is (0 to 1).',
+  'fire.arriveOpen': 'When a piece reaches the mouth: how wide the mouth opens. 1 = as wide as a chomp, more = wider.',
+  'fire.arriveScale': 'When a piece reaches the mouth: how much bigger the flame gets for a moment, then bounces back. 0.08 = 8%.',
+  'fire.arriveDrop': 'When a piece reaches the mouth: how far the flame dips down, then bounces back up, in game units.',
+  'fire.arriveBounce': 'When a piece reaches the mouth: 0 to 1, how much the scale and the dip overshoot when bouncing back.',
   perfectRadius: 'Perfect tap: how close to the mouth (in game units) a flying piece must be when you tap, to be swallowed at once.',
   'fire.swallowHold': 'Swallow: how long the squash is held, with a -_- face, in seconds.',
   'fire.swallowSquash': 'Swallow: how much the fire squashes while holding.',
@@ -163,7 +175,7 @@ const CONFIG_HELP = {
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
   'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
   'haptics.on': 'Phone haptics (vibration ticks). Android: real vibration. iPhone (Safari or Chrome): a small system tick, which Apple only allows during a tap. Usually not available inside ad networks.',
-  'haptics.onTap': 'Tick when tapping the Chew button. Works on Android.',
+  'haptics.onTap': 'Tick when tapping the CHEW button. Works on Android.',
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
@@ -195,7 +207,7 @@ if (window.SettingsPanel) {
     sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { count = 0; logs.length = 0; pile.length = 0; popups.length = 0; nextArrival = 0.5; },
+    onRestart: () => { count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -321,32 +333,6 @@ function whiteOf(img) {
   return w;
 }
 
-// Chew button icon: a chomping mouth, pixel art.
-const CHEW_MAP = [
-  '...oooooooooo...',
-  '.ooLLLLLLLLLLoo.',
-  'oLLLLLLLLLLLLLLo',
-  'oLwwwwwwwwwwwwLo',
-  'oLwdwwdwwdwwdwLo',
-  'oLddddddddddddLo',
-  'oLddddttttddddLo',
-  'oLdddttttttdddLo',
-  'oLwdwwdwwdwwdwLo',
-  'oLwwwwwwwwwwwwLo',
-  'oLLLLLLLLLLLLLLo',
-  '.ooLLLLLLLLLLoo.',
-  '...oooooooooo...',
-];
-const CHEW_PAL = { o: '#2b0a12', L: '#e2435c', w: '#fff8ee', d: '#3a0b18', t: '#ff7a9a' };
-function makeChewIcon() {
-  const c = document.createElement('canvas');
-  c.width = CHEW_MAP[0].length; c.height = CHEW_MAP.length;
-  const g = c.getContext('2d');
-  CHEW_MAP.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = CHEW_PAL[ch]; g.fillRect(x, y, 1, 1); } }));
-  return c;
-}
-const chewIconDefault = makeChewIcon();
-
 const fitDraw = (img) => (c, w, h) => {
   c.imageSmoothingEnabled = false;
   const sc = Math.min(w / img.width, h / img.height);
@@ -355,8 +341,6 @@ const fitDraw = (img) => (c, w, h) => {
 const ASSETS = [
   { key: 'food', label: 'Food (4 frames side by side: normal, bitten 1, 2, 3)', size: `${LOG_W * FOOD_FRAMES}×${LOG_H} (4 frames of ${LOG_W}×${LOG_H}), any scale`,
     draw: fitDraw(foodStripDefault) },
-  { key: 'chew_icon', label: 'Chew button icon', size: `${CHEW_MAP[0].length}×${CHEW_MAP.length} pixel art, any scale`,
-    draw: fitDraw(chewIconDefault) },
 ];
 if (window.AssetPanel) {
   AssetPanel.init({
@@ -368,7 +352,6 @@ if (window.AssetPanel) {
   });
 }
 const foodImage = () => (window.AssetPanel && AssetPanel.image('food')) || foodStripDefault;
-const chewIcon = () => (window.AssetPanel && AssetPanel.image('chew_icon')) || chewIconDefault;
 
 // Draw one food frame centred at (x, y). `px` = size of one game pixel (the log is 14 game
 // pixels wide), `scale` shrinks it (pile), `frame` 0..3 = bite stage, `white` = hit flash.
@@ -414,6 +397,7 @@ let count = 0;
 const logs = [];    // food flying in from the screen edges
 const pile = [];    // food in the mouth, oldest first: { x, y, vx, vy, rot, vr, hp, blink }
 const popups = [];  // floating texts: "+1", "Perfect!"
+const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
 let nextArrival = 0.6;
 let lastMouthScreen = null;
@@ -470,6 +454,7 @@ function chewTap() {
   if (best >= 0) {
     logs.splice(best, 1);
     swallowPiece(m, 'Perfect!');
+    rings.push({ age: 0 });                                     // luminous ring popping around the flame
   }
   // Normal chew on the oldest piece in the mouth.
   const p = pile[0];
@@ -560,6 +545,7 @@ function updateFeeding(dt) {
     if (u >= 1) {
       // Arrived: into the mouth, on top of the pile. No queue outside: the mouth is never full.
       logs.splice(i, 1);
+      fire.arrive();                                            // feedback: mouth opens, flame pops and dips
       pile.push({ x: rand(-8, 8), y: -m.ry * 0.7, vx: rand(-30, 30), vy: 60, rot: L.rot, vr: rand(-3, 3), hp: CONFIG.food.hp, blink: 0 });
       continue;
     }
@@ -575,8 +561,35 @@ function updateFeeding(dt) {
     popups[i].age += dt;
     if (popups[i].age > 0.9) popups.splice(i, 1);
   }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].age += dt;
+    if (rings[i].age > CONFIG.perfectRing.time) rings.splice(i, 1);
+  }
 }
 let puffNow = 0;
+
+// Perfect: a glowing ring that pops out around the flame, grows and fades.
+function drawRings() {
+  if (!rings.length) return;
+  const pr = CONFIG.perfectRing, fw = CONFIG.fire.width * CONFIG.fire.pixelScale;
+  const cx = FIRE_X, cy = FIRE_Y - CONFIG.fire.height * CONFIG.fire.pixelScale * 0.42;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const r of rings) {
+    const k = r.age / pr.time, e = 1 - (1 - k) * (1 - k);    // fast out, slowing down
+    const rad = fw * (pr.startSize + (pr.endSize - pr.startSize) * e);
+    ctx.globalAlpha = (1 - k) * pr.brightness;
+    ctx.strokeStyle = pr.color;
+    ctx.shadowColor = pr.color; ctx.shadowBlur = 18;
+    ctx.lineWidth = pr.width * (1 - k * 0.7);
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = (1 - k) * pr.brightness * 0.9;            // a thin white core inside it
+    ctx.strokeStyle = '#ffffff'; ctx.shadowBlur = 0;
+    ctx.lineWidth = Math.max(1, pr.width * 0.3 * (1 - k));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // The pile, seen only through the mouth: clipped to the mouth's own pixels.
 function drawPile() {
@@ -642,10 +655,17 @@ function drawButton() {
   // Gloss.
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.48, r * 0.42, r * 0.16, -0.25, 0, Math.PI * 2); ctx.fill();
-  // The chew icon.
-  const ic = chewIcon(), isz = r * 1.15, ish = isz * (ic.height / ic.width);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(ic, -isz / 2, -ish / 2 + r * 0.04, isz, ish);
+  // The word CHEW.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${Math.round(r * 0.46)}px system-ui, sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(4, r * 0.12);
+  ctx.strokeStyle = '#5a2208';
+  ctx.strokeText('CHEW', 0, r * 0.05);
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillText('CHEW', 0, r * 0.05);
+  ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
 
@@ -718,6 +738,7 @@ function frame() {
   ctx.fill();
   fire.draw(ctx, FIRE_X, FIRE_Y);
   drawPile();
+  drawRings();
   // Flying food, in front of the fire, at the fire's pixel size.
   for (const L of logs) drawFood(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
   drawButton();

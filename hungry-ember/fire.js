@@ -62,6 +62,10 @@
     swallowStretch: 0.3,                   // swallow: how much taller it shoots up when released
     smileTime: 0.7,                        // after a swallow: seconds of big :) smile
     smileSize: 1.5,                        // size of that smile compared to the normal mouth
+    arriveOpen: 1.5,                       // food arriving: how wide the mouth opens (1 = as wide as a chomp)
+    arriveScale: 0.08,                     // food arriving: how much bigger the flame gets for a moment (0.08 = 8%)
+    arriveDrop: 7,                         // food arriving: how far the flame dips down, in game units
+    arriveBounce: 0.7,                     // 0..1: how much the scale and the dip overshoot when bouncing back
     chewsMin: 2, chewsMax: 3,             // after the bite(s): this many chews, mouth only
     chewTime: 0.24,                        // seconds per chew
     chewOpen: 0.45,                        // how wide the mouth opens when chewing (0..1)
@@ -155,6 +159,7 @@
     let rimRGB = [0, 0, 0], popNow = '#ffffff', popEdgeNow = '#000000', colorSig = '';  // colours after hue / steps   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     let swallowT = 0, smileT = 0, puff = 0;          // swallow hold, smile time left, fullness (0 = normal)
+    let arriveOpenAmt = 0, popS = 0, popV = 0, dropY = 0, dropV = 0;   // food-arrival reaction (springs)
     let mouthRuns = [], mouthBox = [0, 0, 0, 0];     // mouth hole pixels as [y, x0, x1] runs, and its centre/radii
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -338,7 +343,8 @@
       // Negative squash (the bounce back) makes it taller and narrower.
       const sq = Math.max(-0.45, Math.min(0.85, squash));
       // Puff (food held in the mouth): wider and a bit taller, the same way, without stretching pixels.
-      const base = H - 1, mid = W / 2 - 0.5, wide = 1 + sq * 0.7 + puff, vf = (1 - sq) * (1 + puff * 0.35);
+      const pop = 1 + popS;                            // food arriving: a quick scale-up that bounces back
+      const base = H - 1, mid = W / 2 - 0.5, wide = (1 + sq * 0.7 + puff) * pop, vf = (1 - sq) * (1 + puff * 0.35) * pop;
       for (let y = 0; y < H; y++) {
         const src = Math.round(base - (base - y) / vf);
         rowSrc[y] = src < 0 ? -1 : src;
@@ -366,7 +372,7 @@
       const ey = mapY(faceY + cfg.eyeY * R), eyeL = fx - cfg.eyeSpacing * R * wide, eyeR = fx + cfg.eyeSpacing * R * wide;
       const open = Math.max(cfg.mouthOpen, openNow);
       const my = mapY(faceY + cfg.mouthY * R);
-      const mRx = cfg.mouthW * R * wide, mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
+      const mRx = cfg.mouthW * R * wide * (1 + Math.max(0, open - 1) * 0.35), mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
       const holes = [[eyeL, ey, eyeRx, eyeRy], [eyeR, ey, eyeRx, eyeRy], [fx, my, mRx, mRy]];
 
       // Face field: 1 right at the eyes and mouth, fading to 0 within faceMargin pixels,
@@ -537,6 +543,16 @@
       if (bitesLeft > 0) openNow = cycleT < OPEN_T ? cycleT / OPEN_T : Math.max(0, 1 - (cycleT - OPEN_T) / CLOSE_T);
       else if (chewsLeft > 0) openNow = Math.sin(Math.PI * chewPhase / Math.max(0.05, cfg.chewTime)) * cfg.chewOpen;
       else openNow = 0;
+      // Food arriving: the mouth opens extra wide and closes, the flame scales up and dips down,
+      // both bouncing back (springs, sub-stepped so they're stable at any frame rate).
+      openNow = Math.max(openNow, arriveOpenAmt);
+      arriveOpenAmt *= Math.exp(-dt * 7);
+      const ab = 3 + (1 - Math.max(0, Math.min(1, cfg.arriveBounce))) * 24;
+      for (let i = 0, n = Math.ceil(dt / 0.008); i < n; i++) {
+        const h = dt / n;
+        popV += (-220 * popS - ab * popV) * h; popS += popV * h;
+        dropV += (-220 * dropY - ab * dropV) * h; dropY += dropV * h;
+      }
       // Bite particles move every screen frame (smooth), with drag: fast at first, then slowing down.
       updateParticles(dt);
       flare *= Math.exp(-dt * 6);
@@ -623,7 +639,7 @@
       }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
-      const ox = Math.round(x - w / 2), oy = Math.round(y - h);
+      const ox = Math.round(x - w / 2), oy = Math.round(y + dropY - h);   // dropY: the arrival dip
       ctx.drawImage(off, ox, oy, w, h);
       ctx.imageSmoothingEnabled = smooth;
 
@@ -671,6 +687,13 @@
       },
       // Fullness from the food held: 0 = normal, 0.2 = 20% wider (and a bit taller).
       setPuff(v) { puff = Math.max(0, v || 0); },
+      // Food just reached the mouth: mouth opens wide, flame scales up and dips, bouncing back.
+      arrive() {
+        arriveOpenAmt = Math.max(arriveOpenAmt, cfg.arriveOpen);
+        popS = cfg.arriveScale; popV = 0;
+        dropY = cfg.arriveDrop; dropV = 0;
+        acc = 1 / Math.max(1, cfg.fps);
+      },
       get swallowing() { return swallowT > 0; },
       get smiling() { return smileT > 0; },
       // The mouth hole, in fire pixels: rows [y, x0, x1], and [centreX, centreY, radiusX, radiusY].
@@ -688,7 +711,7 @@
       // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
       setObstacles(list) { obstacles = list || []; },
       // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.
-      origin(x, y) { const sc = cfg.pixelScale / res; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y - H * sc), s: sc }; },
+      origin(x, y) { const sc = cfg.pixelScale / res; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y + dropY - H * sc), s: sc }; },
       // The mouth's position in fire pixels (follows sway and squash).
       get mouthPos() { return lastMouth; },
       get particleList() { return burst; },   // read-only use (debug, tests)
