@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 31;
+const BUILD = 32;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -472,7 +472,7 @@ function chewTap() {
   }
 }
 
-let lastCheatTap = 0;
+let lastCheatTap = 0, lastCheatSize = -1;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const r = canvas.getBoundingClientRect();
@@ -755,6 +755,10 @@ function frame() {
   drawButton();
   drawHud();
 
+  if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square
+    lastCheatSize = CONFIG.cheat.size;
+    document.documentElement.style.setProperty('--cheat', String(lastCheatSize / W));
+  }
   if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // bottom left
     ctx.font = '600 11px system-ui, sans-serif';
     ctx.textAlign = 'left';
