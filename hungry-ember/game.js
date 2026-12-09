@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 32;
+const BUILD = 33;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -34,6 +34,7 @@ const CONFIG = {
     biteFlare: 65, biteSquash: 0.2, biteBounce: 0.8, biteWhoosh: 43,
     swallowHold: 0.32, swallowSquash: 0.32, swallowStretch: 0.3, smileTime: 0.7, smileSize: 1.5,
     arriveOpen: 1.5, arriveScale: 0.08, arriveDrop: 7, arriveBounce: 0.7,
+    furyMouth: 0.9, furyEyes: 1.1,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 2,
     biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
@@ -66,6 +67,24 @@ const CONFIG = {
     arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
     spin: 9,                          // max spin speed of a flying log
     colliderRadius: 5,                // how big the log is for the flame (fire pixels)
+  },
+  fury: {
+    perSwallow: 5,          // % of the bar filled by each piece swallowed
+    perPerfect: 15,         // % filled by a piece swallowed with a Perfect tap
+    duration: 6,            // seconds of Fury
+    valueMult: 2,           // value of everything swallowed during Fury (×)
+    bonusMult: 0.5,         // end bonus = what you ate during Fury × this
+    foodDelay: 0.12,        // seconds between two arrivals during Fury (nonstop)
+    scale: 1.15,            // flame size during Fury (×)
+    brightness: 0.8,        // flame heat during Fury, 0..1 (brighter, more glow)
+    shake: 1.5,             // flame shake during Fury, in game units
+    tintColor: '#ff7a1a',   // warm screen tint during Fury
+    tintAlpha: 0.16,        // strength of the tint
+    blendTime: 0.3,         // seconds to blend the Fury look in and out
+    burpOpen: 3,            // end burp: how wide the mouth opens
+    burpScale: 0.3,         // end burp: how much the flame pops up
+    barColor: '#ffd23f',
+    barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   button: { radius: 57, y: 0.885 },
@@ -157,6 +176,8 @@ const CONFIG_HELP = {
   'fire.arriveOpen': 'When a piece reaches the mouth: how wide the mouth opens. 1 = as wide as a chomp, more = wider.',
   'fire.arriveScale': 'When a piece reaches the mouth: how much bigger the flame gets for a moment, then bounces back. 0.08 = 8%.',
   'fire.arriveDrop': 'When a piece reaches the mouth: how far the flame dips down, then bounces back up, in game units.',
+  'fire.furyMouth': 'Fury face >o<: size of the round o mouth, compared to the normal mouth width.',
+  'fire.furyEyes': 'Fury face >o<: size of the > < eyes, compared to the normal eye width.',
   'fire.arriveBounce': 'When a piece reaches the mouth: 0 to 1, how much the scale and the dip overshoot when bouncing back.',
   perfectRadius: 'Perfect tap: how close to the mouth (in game units) a flying piece must be when you tap, to be swallowed at once.',
   'fire.swallowHold': 'Swallow: how long the squash is held, with a -_- face, in seconds.',
@@ -175,6 +196,24 @@ const CONFIG_HELP = {
   'throw.arcMax': 'Highest arc of a thrown log. Each throw picks a height in between.',
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
   'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
+  'fury.perSwallow': 'Fury bar: % filled by each piece swallowed (normal play only).',
+  'fury.perPerfect': 'Fury bar: % filled by a piece swallowed with a Perfect tap (normal play only).',
+  'fury.duration': 'How long Fury lasts, in seconds. The bar drains as a timer.',
+  'fury.valueMult': 'During Fury, everything swallowed is worth this many times more.',
+  'fury.bonusMult': 'End of Fury: bonus paid with the burp = what you ate during Fury × this (0.5 = half).',
+  'fury.foodDelay': 'During Fury: seconds between two arrivals. Food pours in nonstop, no random gaps.',
+  'fury.scale': 'During Fury: flame size (1.15 = 15% bigger).',
+  'fury.brightness': 'During Fury: how hot the flame stays, 0 to 1 (brighter colours and more glow).',
+  'fury.shake': 'During Fury: how much the flame shakes, in game units. 0 = no shake.',
+  'fury.tintColor': 'During Fury: colour of the warm tint over the screen.',
+  'fury.tintAlpha': 'During Fury: strength of the screen tint, 0 to 1.',
+  'fury.blendTime': 'Seconds for the Fury look (size, shake, tint) to blend in and out.',
+  'fury.burpOpen': 'End of Fury burp: how wide the mouth opens (1 = as wide as a chomp).',
+  'fury.burpScale': 'End of Fury burp: how much the flame pops up for a moment (0.3 = 30%).',
+  'fury.barColor': 'Colour of the Fury bar.',
+  'fury.barWidth': 'Width of the Fury bar, in game units.',
+  'fury.barHeight': 'Height of the Fury bar, in game units.',
+  'fury.barY': 'Height of the Fury bar on the screen, in game units from the top (the word FURY sits just above).',
   'haptics.on': 'Phone haptics (vibration ticks). Android: real vibration. iPhone (Safari or Chrome): a small system tick, which Apple only allows during a tap. Usually not available inside ad networks.',
   'haptics.onTap': 'Tick when tapping the CHEW button. Works on Android.',
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
@@ -210,7 +249,7 @@ if (window.SettingsPanel) {
     sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    onRestart: () => { furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -397,6 +436,7 @@ function haptic(ms) {
 // ---- Feeding ------------------------------------------------------------------
 
 let count = 0;
+let furyMeter = 0, furyOn = false, furyT = 0, furyEaten = 0, furyMix = 0;   // Fury bar (0..100), timer, eaten during Fury, look blend
 const logs = [];    // food flying in from the screen edges
 const pile = [];    // food in the mouth, oldest first: { x, y, vx, vy, rot, vr, hp, blink }
 const popups = [];  // floating texts: "+1", "Perfect!"
@@ -431,12 +471,48 @@ function mouthScreen() {
   return { o, x, y, zx: x, zy: y + ry * CONFIG.food.pileY, rx, ry };
 }
 
-function popup(text, x, y, big) { popups.push({ text, x, y, age: 0, big: !!big }); }
+function popup(text, x, y, big) {
+  if (furyOn) for (let i = popups.length - 1; i >= 0; i--) if (popups[i].text === text) popups.splice(i, 1);   // mashing: newest only, no pile-up
+  popups.push({ text, x, y, age: 0, big: !!big });
+}
+
+// Adds a swallowed piece's value (× during Fury) and fills the Fury bar. Returns the value.
+function gain(perfect) {
+  const v = CONFIG.food.value * (furyOn ? CONFIG.fury.valueMult : 1);
+  count += v;
+  if (furyOn) furyEaten += v;
+  else {
+    furyMeter = Math.min(100, furyMeter + (perfect ? CONFIG.fury.perPerfect : CONFIG.fury.perSwallow));
+    if (furyMeter >= 100) startFury();
+  }
+  return v;
+}
+
+function startFury() {
+  furyOn = true; furyMeter = 100; furyT = CONFIG.fury.duration; furyEaten = 0;
+  nextArrival = 0;
+  popup('FURY!', W / 2, H * 0.3, true);
+}
+
+// End of Fury: a big burp pays the bonus, the bar resets, normal play resumes.
+function endFury() {
+  furyOn = false; furyMeter = 0; furyT = 0;
+  const bonus = Math.round(furyEaten * CONFIG.fury.bonusMult);
+  count += bonus;
+  const m = mouthScreen();
+  popups.length = 0;                                            // clear the mashing popups for the burp
+  fire.burp(CONFIG.fury.burpOpen, CONFIG.fury.burpScale);
+  rings.push({ age: 0 });
+  popup('BURP!', m.x, m.y - 90, true);
+  if (bonus > 0) popup(`+${bonus}`, m.x, m.y - 60);
+  if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs * 3);
+  nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay);
+}
 
 function swallowPiece(m, label) {
-  count += CONFIG.food.value;
+  const v = gain(label === 'Perfect!');
   if (label) popup(label, m.x, m.y - 70, true);
-  popup(`+${CONFIG.food.value}`, m.x, m.y - (label ? 40 : 55));
+  popup(`+${v}`, m.x, m.y - (label ? 40 : 55));
   fire.swallow();
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
 }
@@ -445,6 +521,7 @@ function swallowPiece(m, label) {
 function chewTap() {
   const m = mouthScreen();
   fire.chomp();
+  if (furyOn) { furyTap(m); return; }
   // Shake the pile.
   for (const p of pile) {
     p.vy -= CONFIG.food.kick * rand(0.5, 1.1);
@@ -467,9 +544,22 @@ function chewTap() {
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m);
-      else { count += CONFIG.food.value; popup(`+${CONFIG.food.value}`, m.x + 30, m.y - 40); }
+      else { const v = gain(false); popup(`+${v}`, m.x + 30, m.y - 40); }
     }
   }
+}
+
+// Fury tap: no timing, every tap is a Perfect and swallows the current piece at once (mashing allowed).
+function furyTap(m) {
+  if (pile.length) pile.shift();
+  else {
+    let best = -1, bestD = Infinity;                           // nothing in the mouth yet: the closest piece on its way
+    logs.forEach((L, i) => { const d = Math.hypot(L.x - m.x, L.y - m.y); if (d < bestD) { bestD = d; best = i; } });
+    if (best < 0) return;
+    logs.splice(best, 1);
+  }
+  swallowPiece(m, 'Perfect!');
+  rings.push({ age: 0 });
 }
 
 let lastCheatTap = 0, lastCheatSize = -1;
@@ -542,7 +632,16 @@ function updateFeeding(dt) {
   press = Math.max(0, press - dt * 6);
   // Arrivals: on their own, at random intervals. Tapping never spawns food.
   nextArrival -= dt;
-  if (nextArrival <= 0) { throwLog(); nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay); }
+  if (nextArrival <= 0) {
+    throwLog();
+    nextArrival = furyOn ? Math.max(0.03, CONFIG.fury.foodDelay) : rand(CONFIG.food.minDelay, CONFIG.food.maxDelay);   // Fury: nonstop
+  }
+  // Fury: the bar drains as a timer; the look (size, heat, shake, tint) blends in and out.
+  if (furyOn) { furyT -= dt; if (furyT <= 0) endFury(); }
+  const fc = CONFIG.fury;
+  fire.setFuryFace(furyOn);                                     // >o< during Fury
+  furyMix = Math.max(0, Math.min(1, furyMix + (furyOn ? 1 : -1) * dt / Math.max(0.01, fc.blendTime)));
+  fire.setBoost(1 + (fc.scale - 1) * furyMix, (Math.random() * 2 - 1) * fc.shake * furyMix, (Math.random() * 2 - 1) * fc.shake * furyMix, fc.brightness * furyMix);
   const m = mouthScreen();
   const obstacles = [];
   for (let i = logs.length - 1; i >= 0; i--) {
@@ -686,6 +785,7 @@ function drawHud() {
   ctx.textBaseline = 'middle';
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
   drawFood(W / 2 - 36, 30, 2, 0);
+  drawFuryBar();
   // Pieces waiting in the mouth.
   if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
   ctx.textAlign = 'center';
@@ -697,6 +797,35 @@ function drawHud() {
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
+}
+
+// Fury bar, under the counter: FURY written above, yellow fill. Fills with swallows, drains as a timer during Fury.
+function drawFuryBar() {
+  const fc = CONFIG.fury, w = fc.barWidth, h = fc.barHeight, x = W / 2 - w / 2, y = fc.barY;
+  const k = furyOn ? Math.max(0, furyT / Math.max(0.01, fc.duration)) : furyMeter / 100;
+  ctx.textAlign = 'center';
+  outlinedText('FURY', W / 2, y - 9, 12, fc.barColor);
+  const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
+  ctx.save();
+  ctx.fillStyle = '#1a0b3d';                                    // dark outline and empty track
+  roundRect(x - 2, y - 2, w + 4, h + 4, (h + 4) / 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  roundRect(x, y, w, h, h / 2); ctx.fill();
+  if (k > 0) {
+    ctx.shadowColor = fc.barColor; ctx.shadowBlur = furyOn ? 8 + pulse * 10 : 4;
+    ctx.fillStyle = fc.barColor;
+    roundRect(x, y, Math.max(h, w * k), h, h / 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';                   // shine on the top half
+    roundRect(x + 3, y + 2, Math.max(0, w * k - 6), h * 0.3, h * 0.15); ctx.fill();
+  }
+  ctx.restore();
+}
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
 // Background colours after backgroundHue. Only recomputed when a colour or the hue changes.
@@ -752,6 +881,12 @@ function frame() {
   drawRings();
   // Flying food, in front of the fire, at the fire's pixel size.
   for (const L of logs) drawFood(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
+  if (furyMix > 0) {                                            // Fury: warm tint over the screen
+    ctx.globalAlpha = CONFIG.fury.tintAlpha * furyMix;
+    ctx.fillStyle = CONFIG.fury.tintColor;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
   drawButton();
   drawHud();
 
@@ -786,5 +921,14 @@ function frame() {
 
 window.CONFIG = CONFIG;
 window.fire = fire;
-window.feed = { get count() { return count; }, get logs() { return logs; }, get pile() { return pile; }, throwLog, chewTap, mouthScreen };
+window.feed = { get fury() { return { meter: furyMeter, on: furyOn, t: furyT, eaten: furyEaten }; }, fillFury: () => { if (!furyOn) startFury(); }, get count() { return count; }, get logs() { return logs; }, get pile() { return pile; }, throwLog, chewTap, mouthScreen };
 requestAnimationFrame(frame);
+
+// Cheat panel (🕹): testing shortcuts. Fill Fury starts Fury right away and closes the panel.
+if (window.CheatPanel) {
+  CheatPanel.init({
+    mount: canvas.parentElement,
+    onToggle: () => {},
+    cheats: [{ label: 'Fill Fury', onClick: () => { if (!furyOn) startFury(); document.querySelector('.cp-overlay .cp-head button').click(); } }],
+  });
+}

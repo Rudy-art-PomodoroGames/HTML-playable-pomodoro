@@ -65,7 +65,9 @@
     arriveOpen: 1.5,                       // food arriving: how wide the mouth opens (1 = as wide as a chomp)
     arriveScale: 0.08,                     // food arriving: how much bigger the flame gets for a moment (0.08 = 8%)
     arriveDrop: 7,                         // food arriving: how far the flame dips down, in game units
-    arriveBounce: 0.7,                     // 0..1: how much the scale and the dip overshoot when bouncing back
+    arriveBounce: 0.7,
+    furyMouth: 0.9,                        // Fury face >o<: size of the round o mouth (× the mouth width)
+    furyEyes: 1.1,                         // Fury face >o<: size of the > < eyes (× the eye width)                     // 0..1: how much the scale and the dip overshoot when bouncing back
     chewsMin: 2, chewsMax: 3,             // after the bite(s): this many chews, mouth only
     chewTime: 0.24,                        // seconds per chew
     chewOpen: 0.45,                        // how wide the mouth opens when chewing (0..1)
@@ -160,6 +162,7 @@
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     let swallowT = 0, smileT = 0, puff = 0;          // swallow hold, smile time left, fullness (0 = normal)
     let arriveOpenAmt = 0, popS = 0, popV = 0, dropY = 0, dropV = 0;   // food-arrival reaction (springs)
+    let boost = 1, shakeX = 0, shakeY = 0, minHeat = 0, furyFace = false;                   // Fury: drawn bigger, shaking, kept hot
     let mouthRuns = [], mouthBox = [0, 0, 0, 0];     // mouth hole pixels as [y, x0, x1] runs, and its centre/radii
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
@@ -261,6 +264,22 @@
           if (dx * dx + dy * dy <= 1) { px[y * W + x] = holeFill; if (a < 0) a = x; b = x; }
         }
         if (runs && a >= 0) runs.push([y, a, b]);
+      }
+    }
+
+    // Squeezed eye "> " or " <" (a hole in the fire): a pixel chevron pointing toward the nose. dir 1 = ">", -1 = "<".
+    function chevron(ex, ey, rx, dir) {
+      const hw = Math.max(2, Math.round(rx));
+      const thick = Math.max(1, Math.round(cfg.happyThickness * res));
+      const cx = Math.round(ex - 0.5), cy = Math.round(ey - 0.5);
+      for (let i = 0; i <= hw; i++) {
+        const x0 = cx + dir * (i - Math.round(hw / 2));
+        for (const y of [cy - hw + i, cy + hw - i]) {
+          for (let k = 0; k < thick; k++) {
+            const x = x0 - dir * k;
+            if (x >= 0 && x < W && y >= 0 && y < H) px[y * W + x] = holeFill;
+          }
+        }
       }
     }
 
@@ -478,7 +497,12 @@
       // the game can show the food inside it, using the mouth as a window.
       mouthRuns = [];
       const thick = Math.max(1, Math.round(cfg.happyThickness * res));
-      if (swallowT > 0) {                                       // swallowing: -_-
+      if (furyFace) {                                           // Fury: >o<
+        chevron(eyeL, ey, eyeRx * cfg.furyEyes, 1);
+        chevron(eyeR, ey, eyeRx * cfg.furyEyes, -1);
+        const r = mRx * cfg.furyMouth * (1 + open * 0.3);
+        hole(fx, my, r, Math.max(mRy, r), false, mouthRuns);
+      } else if (swallowT > 0) {                                // swallowing: -_-
         bar(eyeL, ey, eyeRx * 1.15, thick);
         bar(eyeR, ey, eyeRx * 1.15, thick);
         bar(fx, my, mRx * 0.7, thick, mouthRuns);
@@ -507,7 +531,7 @@
 
     function update(dt) {
       if (signature() !== sig) build();
-      heat = Math.max(0, heat - cfg.heatDecay * dt);   // cools back down
+      heat = Math.max(minHeat, heat - cfg.heatDecay * dt);   // cools back down (not below minHeat during Fury)
       t += dt; blinkT += dt;
       // Swallow: hold the squash (face -_-), then shoot up into a stretch and smile :)
       if (swallowT > 0) {
@@ -628,7 +652,7 @@
     }
 
     function draw(ctx, x, y) {
-      const s = cfg.pixelScale / res, w = W * s, h = H * s;   // smaller pixels at higher resolution, same size overall
+      const s = (cfg.pixelScale * boost) / res, w = W * s, h = H * s;   // smaller pixels at higher resolution, same size overall
       if (cfg.glow + heat * cfg.eatGlow > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, cfg.glow + heat * cfg.eatGlow);   // glows more while eating
@@ -639,7 +663,7 @@
       }
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
-      const ox = Math.round(x - w / 2), oy = Math.round(y + dropY - h);   // dropY: the arrival dip
+      const ox = Math.round(x + shakeX - w / 2), oy = Math.round(y + shakeY + dropY - h);   // dropY: the arrival dip
       ctx.drawImage(off, ox, oy, w, h);
       ctx.imageSmoothingEnabled = smooth;
 
@@ -711,7 +735,19 @@
       // Thrown objects, in fire pixels: [{ x, y, r }]. Set every frame; the flame reacts at its next update.
       setObstacles(list) { obstacles = list || []; },
       // Where the fire grid sits on screen when drawn at (x, y): top-left corner and pixel size.
-      origin(x, y) { const sc = cfg.pixelScale / res; return { ox: Math.round(x - (W * sc) / 2), oy: Math.round(y + dropY - H * sc), s: sc }; },
+      origin(x, y) { const sc = (cfg.pixelScale * boost) / res; return { ox: Math.round(x + shakeX - (W * sc) / 2), oy: Math.round(y + shakeY + dropY - H * sc), s: sc }; },
+      // Fury look: draw scale (1 = normal), shake offset in game units, and the lowest heat (brightness) it can cool to.
+      // Fury face >o< on or off.
+      setFuryFace(on) { if (furyFace !== !!on) { furyFace = !!on; acc = 1 / Math.max(1, cfg.fps); } },
+      setBoost(scale = 1, sx = 0, sy = 0, hot = 0) { boost = scale; shakeX = sx; shakeY = sy; minHeat = Math.min(1, Math.max(0, hot)); if (heat < minHeat) heat = minHeat; },
+      // Big burp / flare: mouth wide open, a strong pop, full heat and a burst of particles.
+      burp(open = 3, scale = 0.25) {
+        heat = 1; arriveOpenAmt = Math.max(arriveOpenAmt, open);
+        popS = scale; popV = 0; dropY = -cfg.arriveDrop; dropV = 0;
+        bitesLeft = 1; cycleT = 0; chewsLeft = 0; bite();
+        flare = cfg.biteFlare * 2;
+        acc = 1 / Math.max(1, cfg.fps);
+      },
       // The mouth's position in fire pixels (follows sway and squash).
       get mouthPos() { return lastMouth; },
       get particleList() { return burst; },   // read-only use (debug, tests)
