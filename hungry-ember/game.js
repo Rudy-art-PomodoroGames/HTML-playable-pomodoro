@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 30;
+const BUILD = 31;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -73,6 +73,7 @@ const CONFIG = {
   backgroundGlow: '#33137a',
   backgroundHue: 0,
   showStats: true,
+  cheat: { size: 50, doubleTapTime: 0.4 },
 };
 
 const CONFIG_HELP = {
@@ -188,6 +189,8 @@ const CONFIG_HELP = {
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
+  'cheat.size': 'Size of the invisible top-left square. Double-tap it to show or hide ⚙, 🎨 and the perf specs.',
+  'cheat.doubleTapTime': 'Max seconds between the 2 taps on the cheat square.',
   showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
 };
 
@@ -469,10 +472,18 @@ function chewTap() {
   }
 }
 
+let lastCheatTap = 0;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const r = canvas.getBoundingClientRect();
   const x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
+  // Cheat: double-tap the invisible top-left square to show/hide ⚙, 🎨 and the perf specs.
+  if (x < CONFIG.cheat.size && y < CONFIG.cheat.size) {
+    const now = performance.now() / 1000;
+    if (now - lastCheatTap < CONFIG.cheat.doubleTapTime) { lastCheatTap = 0; document.body.classList.toggle('tools-on'); }
+    else lastCheatTap = now;
+    return;
+  }
   const b = buttonPos();
   if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
     press = 1;
@@ -744,14 +755,14 @@ function frame() {
   drawButton();
   drawHud();
 
-  if (CONFIG.showStats) {
-    ctx.font = '600 13px system-ui, sans-serif';
+  if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // bottom left
+    ctx.font = '600 11px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7fe8ff';
-    ctx.fillText(`fire: ${fire.renderMs.toFixed(3)} ms / update`, 54, 64);
+    ctx.fillText(`fire ${fire.renderMs.toFixed(2)} ms`, 10, H - 44);
     ctx.fillStyle = '#e2d8ff';
-    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @ ${CONFIG.fire.fps} fps`, 54, 82);
-    ctx.fillText(`CPU used: ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 54, 100);
+    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @${CONFIG.fire.fps}fps`, 10, H - 29);
+    ctx.fillText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 10, H - 14);
   }
   ctx.globalAlpha = 0.4;
   ctx.font = '11px system-ui, sans-serif';
