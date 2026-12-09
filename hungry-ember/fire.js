@@ -57,6 +57,11 @@
     biteSquash: 0.25,                      // how much the fire squashes on each bite (0.25 = 25% shorter, a bit wider)
     biteBounce: 0.8,                       // 0..1: how much it overshoots (stretches taller) when springing back
     biteWhoosh: 40,                        // how much faster the flame pattern rises right after a bite
+    swallowHold: 0.32,                     // swallow: seconds the squash is held (face -_-)
+    swallowSquash: 0.32,                   // swallow: how much it squashes while holding
+    swallowStretch: 0.3,                   // swallow: how much taller it shoots up when released
+    smileTime: 0.7,                        // after a swallow: seconds of big :) smile
+    smileSize: 1.5,                        // size of that smile compared to the normal mouth
     chewsMin: 2, chewsMax: 3,             // after the bite(s): this many chews, mouth only
     chewTime: 0.24,                        // seconds per chew
     chewOpen: 0.45,                        // how wide the mouth opens when chewing (0..1)
@@ -149,6 +154,8 @@
     let heat = 0, lutBright = -1, palRGB = [], rimPacked = 0, holeFill = 0;
     let rimRGB = [0, 0, 0], popNow = '#ffffff', popEdgeNow = '#000000', colorSig = '';  // colours after hue / steps   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
+    let swallowT = 0, smileT = 0, puff = 0;          // swallow hold, smile time left, fullness (0 = normal)
+    let mouthRuns = [], mouthBox = [0, 0, 0, 0];     // mouth hole pixels as [y, x0, x1] runs, and its centre/radii
     const OPEN_T = 0.06, CLOSE_T = 0.25, CYCLE_T = 0.33;  // one bite: mouth snaps open, then closes
     let chewsLeft = 0, chewPhase = 0;                    // chewing after the bites (mouth only)
     let rowSrc, colSrc, colMid;                     // squash: which source row/column each output pixel reads; colMid: 1 in the middle, 0 at the sides
@@ -236,17 +243,30 @@
     }
 
     // Clear an ellipse of pixels (a hole in the fire), centred on fire pixel (ex, ey).
-    function hole(ex, ey, rx, ry, lowerHalfOnly) {
+    function hole(ex, ey, rx, ry, lowerHalfOnly, runs) {
       if (rx <= 0 || ry <= 0) return;
       const x0 = Math.max(0, Math.floor(ex - rx)), x1 = Math.min(W - 1, Math.ceil(ex + rx));
       const y0 = Math.max(0, Math.floor(ey - ry)), y1 = Math.min(H - 1, Math.ceil(ey + ry));
       for (let y = y0; y <= y1; y++) {
         if (lowerHalfOnly && y + 0.5 < ey) continue;
         const dy = (y + 0.5 - ey) / ry;
+        let a = -1, b = -1;
         for (let x = x0; x <= x1; x++) {
           const dx = (x + 0.5 - ex) / rx;
-          if (dx * dx + dy * dy <= 1) px[y * W + x] = holeFill;
+          if (dx * dx + dy * dy <= 1) { px[y * W + x] = holeFill; if (a < 0) a = x; b = x; }
         }
+        if (runs && a >= 0) runs.push([y, a, b]);
+      }
+    }
+
+    // A straight hole: a bar `thick` pixels tall (for the -_- face).
+    function bar(ex, ey, halfW, thick, runs) {
+      const x0 = Math.max(0, Math.round(ex - halfW)), x1 = Math.min(W - 1, Math.round(ex + halfW));
+      const y0 = Math.round(ey - thick / 2);
+      for (let y = y0; y < y0 + thick; y++) {
+        if (y < 0 || y >= H) continue;
+        for (let x = x0; x <= x1; x++) px[y * W + x] = holeFill;
+        if (runs) runs.push([y, x0, x1]);
       }
     }
 
@@ -317,16 +337,17 @@
       // squashed position (shorter and wider, feet on the ground), so the pixel grid stays crisp.
       // Negative squash (the bounce back) makes it taller and narrower.
       const sq = Math.max(-0.45, Math.min(0.85, squash));
-      const base = H - 1, mid = W / 2 - 0.5, wide = 1 + sq * 0.7;
+      // Puff (food held in the mouth): wider and a bit taller, the same way, without stretching pixels.
+      const base = H - 1, mid = W / 2 - 0.5, wide = 1 + sq * 0.7 + puff, vf = (1 - sq) * (1 + puff * 0.35);
       for (let y = 0; y < H; y++) {
-        const src = Math.round(base - (base - y) / (1 - sq));
+        const src = Math.round(base - (base - y) / vf);
         rowSrc[y] = src < 0 ? -1 : src;
       }
       for (let x = 0; x < W; x++) {
         const src = Math.round(mid + (x - mid) / wide);
         colSrc[x] = src < 0 || src >= W ? -1 : src;
       }
-      const mapY = (v) => base - (base - v) * (1 - sq);  // source -> on screen, for the face
+      const mapY = (v) => base - (base - v) * vf;        // source -> on screen, for the face
       const mapX = (v) => mid + (v - mid) * wide;
       const mask = NOISE - 1;
 
@@ -345,7 +366,7 @@
       const ey = mapY(faceY + cfg.eyeY * R), eyeL = fx - cfg.eyeSpacing * R * wide, eyeR = fx + cfg.eyeSpacing * R * wide;
       const open = Math.max(cfg.mouthOpen, openNow);
       const my = mapY(faceY + cfg.mouthY * R);
-      const mRx = cfg.mouthW * R, mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
+      const mRx = cfg.mouthW * R * wide, mRy = Math.max(0.6, cfg.mouthH * R * (1 + open * 2.2));
       const holes = [[eyeL, ey, eyeRx, eyeRy], [eyeR, ey, eyeRx, eyeRy], [fx, my, mRx, mRy]];
 
       // Face field: 1 right at the eyes and mouth, fading to 0 within faceMargin pixels,
@@ -447,18 +468,32 @@
         }
       }
 
-      // Face: the holes (fire not drawn there).
-      if (cfg.happyEyes && (bitesLeft > 0 || chewsLeft > 0)) {   // eating: happy ^^ eyes
-        const hy = ey + cfg.happyY * R;
-        caret(eyeL, hy, eyeRx);
-        caret(eyeR, hy, eyeRx);
+      // Face: the holes (fire not drawn there). The mouth's pixels are recorded (mouthRuns) so
+      // the game can show the food inside it, using the mouth as a window.
+      mouthRuns = [];
+      const thick = Math.max(1, Math.round(cfg.happyThickness * res));
+      if (swallowT > 0) {                                       // swallowing: -_-
+        bar(eyeL, ey, eyeRx * 1.15, thick);
+        bar(eyeR, ey, eyeRx * 1.15, thick);
+        bar(fx, my, mRx * 0.7, thick, mouthRuns);
       } else {
-        hole(eyeL, ey, eyeRx, eyeRy, false);
-        hole(eyeR, ey, eyeRx, eyeRy, false);
+        if (cfg.happyEyes && smileT <= 0 && (bitesLeft > 0 || chewsLeft > 0)) { // chomping: happy ^^ eyes (round eyes while smiling :) )
+          const hy = ey + cfg.happyY * R;
+          caret(eyeL, hy, eyeRx);
+          caret(eyeR, hy, eyeRx);
+        } else {
+          hole(eyeL, ey, eyeRx, eyeRy, false);
+          hole(eyeR, ey, eyeRx, eyeRy, false);
+        }
+        if (smileT > 0 && open < 0.25) {                        // just swallowed: big :) smile
+          hole(fx, my, mRx * cfg.smileSize, Math.max(mRy, cfg.mouthH * R) * cfg.smileSize * 1.6, true, mouthRuns);
+        } else {
+          hole(fx, my, mRx, mRy, open < 0.25, mouthRuns);       // closed = smile (lower half only)
+        }
       }
-      hole(fx, my, mRx, mRy, open < 0.25); // closed = smile (lower half only)
 
       lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
+      mouthBox = [fx, my, mRx, mRy];
 
       octx.putImageData(img, 0, 0);
       renderMs = renderMs * 0.9 + (performance.now() - t0) * 0.1; // smoothed cost of one fire update
@@ -468,6 +503,18 @@
       if (signature() !== sig) build();
       heat = Math.max(0, heat - cfg.heatDecay * dt);   // cools back down
       t += dt; blinkT += dt;
+      // Swallow: hold the squash (face -_-), then shoot up into a stretch and smile :)
+      if (swallowT > 0) {
+        swallowT -= dt;
+        if (swallowT <= 0) {
+          swallowT = 0;
+          squash = -cfg.swallowStretch;
+          squashVel = 0;
+          smileT = cfg.smileTime;
+          flare = Math.max(flare, cfg.biteFlare);
+          acc = 1 / Math.max(1, cfg.fps);
+        }
+      } else if (smileT > 0) smileT = Math.max(0, smileT - dt);
       // Chewing: each bite snaps the mouth wide open (and fires the bite right then: squash,
       // flare, particles), then the mouth closes. The next bite, if any, starts when it's shut.
       if (bitesLeft > 0) {
@@ -551,6 +598,11 @@
     // Spring back with an overshoot: squash, stretch taller, settle. Sub-stepped so it's
     // stable at any frame rate.
     function springSquash(dt) {
+      if (swallowT > 0) {                               // swallowing: hold the squash
+        squash += (cfg.swallowSquash - squash) * Math.min(1, dt * 25);
+        squashVel = 0;
+        return;
+      }
       const damp = 4 + (1 - Math.max(0, Math.min(1, cfg.biteBounce))) * 26;
       for (let i = 0, n = Math.ceil(dt / 0.008); i < n; i++) {
         const h = dt / n;
@@ -603,6 +655,27 @@
         chewsLeft = 0;  // a new tap interrupts the chewing
         bite();
       },
+      // One chew (a tap): squash and stretch, flare, pop, heat, happy eyes, one mouth snap.
+      chomp() {
+        heat = Math.min(1, heat + cfg.heatPerFeed);
+        bitesLeft = 1;
+        cycleT = 0;
+        chewsLeft = 0;
+        bite();
+      },
+      // Swallow a piece: squash held with a -_- face, then a stretch and a big smile.
+      swallow() {
+        swallowT = cfg.swallowHold;
+        smileT = 0;
+        acc = 1 / Math.max(1, cfg.fps);
+      },
+      // Fullness from the food held: 0 = normal, 0.2 = 20% wider (and a bit taller).
+      setPuff(v) { puff = Math.max(0, v || 0); },
+      get swallowing() { return swallowT > 0; },
+      get smiling() { return smileT > 0; },
+      // The mouth hole, in fire pixels: rows [y, x0, x1], and [centreX, centreY, radiusX, radiusY].
+      get mouthRuns() { return mouthRuns; },
+      get mouthBox() { return mouthBox; },
       get pixels() { return W * H; },
       get renderMs() { return renderMs; },
       get bites() { return bites; },

@@ -1,10 +1,11 @@
-// Hungry Ember — feeding test.
-// The procedural pixel fire (fire.js). Press the round button to throw a log from a random
-// point on the screen edge; it flies into the fire (the flame dents and parts around it),
-// the fire bites and chews, and the counter goes up. Every value is in ⚙, the log art in 🎨.
+// Hungry Ember — chewing test.
+// Food arrives on its own from the screen edges and piles up in the fire's mouth (seen
+// through the mouth, which works as a window). Each tap on the Chew button chomps and
+// damages the oldest piece; at 0 HP it's swallowed. Tapping as a piece reaches the mouth
+// is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 28;
+const BUILD = 29;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -31,6 +32,7 @@ const CONFIG = {
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
     objDent: 150, objMargin: 3, objWake: 2.5, objPart: 3, objCool: -70,
     biteFlare: 65, biteSquash: 0.2, biteBounce: 0.8, biteWhoosh: 43,
+    swallowHold: 0.32, swallowSquash: 0.32, swallowStretch: 0.3, smileTime: 0.7, smileSize: 1.5,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 2,
     biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
@@ -40,15 +42,30 @@ const CONFIG = {
     palette: ['#000000', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#e292fe', '#ffc8f4', '#fff2ff'],
     seed: 7,
   },
-  chewSeconds: 0.35,
+  food: {
+    minDelay: 0.8, maxDelay: 2.2,     // seconds between two arrivals (random in between)
+    hp: 10,                           // HP of one piece
+    value: 1,                         // added to the counter when a piece is swallowed
+    pileSize: 0.55,                   // size of a piece in the mouth, compared to a flying one
+    pileZone: 3.5,                    // size of the pile area, compared to the mouth width
+    pileY: -0.35,                     // pile area height offset (share of its height, negative = higher)
+    gravity: 520,                     // how fast pieces fall in the pile
+    bounce: 0.25,                     // how bouncy pieces are against the pile walls
+    kick: 160,                        // how hard each chomp shakes the pile
+    sway: 0.7,                        // how much the pile lags behind the flame's movement (0..1)
+    puffPerPiece: 0.025,              // fuller flame per piece held
+    maxPuff: 0.3,                     // fullest the flame gets
+    maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
+  },
+  chewDamage: 3,
+  perfectRadius: 34,
   throw: {
     minTime: 0.6, maxTime: 0.85,      // flight time of a log, in seconds (random in between)
     arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
     spin: 9,                          // max spin speed of a flying log
     colliderRadius: 5,                // how big the log is for the flame (fire pixels)
   },
-  feedPerLog: 1,
-  haptics: { on: true, onTap: true, onBite: true, tapMs: 12, biteMs: 30 },
+  haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   button: { radius: 57, y: 0.885 },
   background: '#170935',
   backgroundGlow: '#33137a',
@@ -74,7 +91,7 @@ const CONFIG_HELP = {
   'fire.eyeW': 'Eye width, as a share of the body radius.',
   'fire.eyeH': 'Eye height, as a share of the body radius.',
   'fire.blinkEvery': 'Seconds between blinks. 0 = never blinks.',
-  'fire.happyEyes': 'While eating (the bite and the chews after it), the eyes become happy ^^ carets.',
+  'fire.happyEyes': 'On each chomp (tap), the eyes become happy ^^ carets for a moment.',
   'fire.happyWidth': 'Width of the happy ^^ eyes, compared to the normal eye width.',
   'fire.happyY': 'Moves the happy ^^ eyes down (positive) or up (negative), as a share of the body radius, to sit them in the brighter part of the flame.',
   'fire.happyThickness': 'Line thickness of the happy ^^ eyes, in fire pixels: 1 = thin, 2 = bold.',
@@ -87,15 +104,15 @@ const CONFIG_HELP = {
   'fire.faceCalm': '0 to 1: how much calmer the flicker is around the face, so the flame flows smoothly around it.',
   'fire.facePart': 'How far the flame pattern is pushed aside around the face, so it parts around the eyes and mouth. In fire pixels.',
   'fire.faceHeat': 'Heat of the flame flowing around the face. Negative = cooler orange/red streaks wrapping the eyes and mouth (this is what makes the flow visible); -60 light, -100 medium, -150 strong. 0 = off.',
-  'fire.biteFlare': 'How much the flame flares up each time the mouth snaps shut while chewing.',
-  'fire.biteSquash': 'How much the fire squashes on each bite. 0.25 = 25% shorter and a bit wider. The fire is recomputed squashed (feet on the ground, face moving with it), not stretched.',
+  'fire.biteFlare': 'How much the flame flares up on each chomp (each tap).',
+  'fire.biteSquash': 'How much the fire squashes on each chomp (tap). 0.25 = 25% shorter and a bit wider. The fire is recomputed squashed (feet on the ground, face moving with it), not stretched.',
   'fire.biteBounce': '0 to 1: how much it overshoots when springing back from a bite (stretching taller before settling). 0 = no overshoot.',
   'fire.biteWhoosh': 'How much faster the flame pattern rises right after a bite, like a whoosh.',
   'fire.chewsMin': 'After the bite, the fire chews (mouth only) at least this many times.',
   'fire.chewsMax': 'After the bite, the fire chews at most this many times. Each feed picks a number between min and max.',
   'fire.chewTime': 'How long one chew takes, in seconds.',
   'fire.chewOpen': 'How wide the mouth opens when chewing, from 0 (closed) to 1 (as wide as the bite).',
-  'fire.biteSparks': 'Number of particles popping out of the mouth on each bite.',
+  'fire.biteSparks': 'Number of particles popping out of the mouth on each chomp (tap).',
   'fire.biteSpeed': 'Starting speed of the bite particles, in fire pixels per second. They start fast and slow down.',
   'fire.biteDrag': 'How fast the bite particles slow down. Higher = they stop sooner, closer to the mouth.',
   'fire.biteLife': 'How long the bite particles live, in seconds (each one varies a little).',
@@ -108,12 +125,32 @@ const CONFIG_HELP = {
   'fire.glow': 'Strength of the soft light behind the fire. 0 = none.',
   'fire.eatBrightness': 'How much brighter all the fire\'s colours get when it eats, at full heat. 0.2 = 20% brighter. Each log adds heat, then it cools down.',
   'fire.eatGlow': 'How much the glow around the fire grows when it eats, at full heat (added to glow).',
-  'fire.heatPerFeed': 'Heat added by each log, from 0 to 1. 0.4 = about 3 logs in a row reach full heat.',
+  'fire.heatPerFeed': 'Heat added by each tap, from 0 to 1. 0.4 = about 3 quick taps reach full heat.',
   'fire.heatDecay': 'How fast the fire cools back down, in heat per second. 0.35 = from full heat to normal in about 3 seconds.',
   'fire.hue': 'Turns the colour of the whole fire around the colour wheel, in degrees (0 = original). The rim light, glow and bite particles turn with it.',
   'fire.colorSteps': 'How many colour bands the flame uses, from dark edge to white-hot core. 5 by default; fewer = bolder and more graphic, more = smoother.',
   'fire.seed': 'Changes the flame pattern without changing its style.',
-  chewSeconds: 'How long the fire bites when a log arrives. Each bite takes about 0.33 s: 0.33 = 1 bite, 1 = 3 bites. The chews come after.',
+  'food.minDelay': 'Shortest time between two food arrivals, in seconds. Food arrives on its own; tapping doesn\'t spawn it.',
+  'food.maxDelay': 'Longest time between two food arrivals, in seconds. Each arrival picks a time in between.',
+  'food.hp': 'HP of one piece of food. Each tap removes Chew Damage from the oldest piece in the mouth.',
+  'food.value': 'Added to the counter when a piece is swallowed (or eaten with a Perfect).',
+  'food.pileSize': 'Size of a piece inside the mouth, compared to a flying piece.',
+  'food.pileZone': 'Size of the area where pieces pile up behind the mouth, compared to the mouth width. You only see it through the mouth.',
+  'food.pileY': 'Moves the pile area up (negative) or down (positive), as a share of its height.',
+  'food.gravity': 'How fast pieces fall to the bottom of the pile.',
+  'food.bounce': 'How bouncy pieces are against the walls of the pile area. 0 = no bounce.',
+  'food.kick': 'How hard each chomp shakes the pieces in the pile.',
+  'food.sway': 'How much the pile lags behind when the flame moves, 0 to 1. Higher = more sloshing.',
+  'food.puffPerPiece': 'How much fuller (wider, puffier) the flame gets per piece it holds.',
+  'food.maxPuff': 'The fullest the flame can get, however much it holds.',
+  'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
+  chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
+  perfectRadius: 'Perfect tap: how close to the mouth (in game units) a flying piece must be when you tap, to be swallowed at once.',
+  'fire.swallowHold': 'Swallow: how long the squash is held, with a -_- face, in seconds.',
+  'fire.swallowSquash': 'Swallow: how much the fire squashes while holding.',
+  'fire.swallowStretch': 'Swallow: how much taller it shoots up when released.',
+  'fire.smileTime': 'After a swallow: how long the big :) smile lasts, in seconds.',
+  'fire.smileSize': 'Size of the big smile after a swallow, compared to the normal mouth.',
   'fire.objDent': 'How strongly a flying log pushes the flame away: the flame dents and parts around it.',
   'fire.objMargin': 'How far around the log the flame reacts, in fire pixels.',
   'fire.objWake': 'How far the flame\'s reaction trails upward above the log as it passes.',
@@ -126,13 +163,12 @@ const CONFIG_HELP = {
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
   'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
   'haptics.on': 'Phone haptics (vibration ticks). Android: real vibration. iPhone (Safari or Chrome): a small system tick, which Apple only allows during a tap. Usually not available inside ad networks.',
-  'haptics.onTap': 'Tick when tapping the feed button. Works on Android and iPhone.',
-  'haptics.onBite': 'Tick when a log reaches the fire and it bites. Works on Android; on iPhone it may stay silent, because the bite happens after the tap.',
+  'haptics.onTap': 'Tick when tapping the Chew button. Works on Android.',
+  'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
-  'haptics.biteMs': 'Length of the bite vibration on Android, in milliseconds.',
-  feedPerLog: 'How much the counter goes up when a log reaches the fire. Will change with upgrades later.',
-  'button.radius': 'Size of the feed button.',
-  'button.y': 'Height of the feed button: 0 = top of the screen, 1 = bottom.',
+  'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
+  'button.radius': 'Size of the Chew button.',
+  'button.y': 'Height of the Chew button: 0 = top of the screen, 1 = bottom.',
   background: 'Background colour at the edges of the screen.',
   backgroundGlow: 'Lighter background colour behind the fire, fading out to the edges.',
   backgroundHue: 'Turns both background colours around the colour wheel together, in degrees (0 = original).',
@@ -157,9 +193,9 @@ if (window.SettingsPanel) {
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
     sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1], 'fire.resolution': [0.5, 3, 0.25] },
-    hide: ['fire.palette'],   // the colours are set with the hue and colour-steps sliders
+    hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { count = 0; logs.length = 0; popups.length = 0; },
+    onRestart: () => { count = 0; logs.length = 0; pile.length = 0; popups.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -243,9 +279,84 @@ function makeLogSprite() {
 }
 const logSprite = makeLogSprite();
 
+// Food art is one image with 4 frames side by side: normal, bitten once, twice, three times.
+// The built-in one is made from the pixel log, with bite-shaped chunks taken out.
+const FOOD_FRAMES = 4;
+function makeFoodStrip() {
+  const c = document.createElement('canvas');
+  c.width = LOG_W * FOOD_FRAMES; c.height = LOG_H;
+  const g = c.getContext('2d');
+  // Bite spots (sprite pixels): each is a scallop of 3 circles.
+  const bites = [[37, 4], [39, 19], [22, 2]];
+  for (let f = 0; f < FOOD_FRAMES; f++) {
+    g.drawImage(logSprite, f * LOG_W, 0);
+    g.save();
+    g.beginPath(); g.rect(f * LOG_W, 0, LOG_W, LOG_H); g.clip();
+    g.globalCompositeOperation = 'destination-out';
+    for (let k = 0; k < f; k++) {
+      const [bx, by] = bites[k];
+      for (const [dx, dy, r] of [[0, 0, 4.2], [-3.5, 1.5, 3], [3.5, 1.5, 3]]) {
+        g.beginPath(); g.arc(f * LOG_W + bx + dx, by + (by < 12 ? -dy : dy), r, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.restore();
+  }
+  return c;
+}
+const foodStripDefault = makeFoodStrip();
+// White silhouettes of a food strip, for the hit flash. Cached per image.
+const whiteCache = new WeakMap();
+function whiteOf(img) {
+  let w = whiteCache.get(img);
+  if (!w) {
+    w = document.createElement('canvas');
+    w.width = img.width; w.height = img.height;
+    const g = w.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w.width, w.height);
+    whiteCache.set(img, w);
+  }
+  return w;
+}
+
+// Chew button icon: a chomping mouth, pixel art.
+const CHEW_MAP = [
+  '...oooooooooo...',
+  '.ooLLLLLLLLLLoo.',
+  'oLLLLLLLLLLLLLLo',
+  'oLwwwwwwwwwwwwLo',
+  'oLwdwwdwwdwwdwLo',
+  'oLddddddddddddLo',
+  'oLddddttttddddLo',
+  'oLdddttttttdddLo',
+  'oLwdwwdwwdwwdwLo',
+  'oLwwwwwwwwwwwwLo',
+  'oLLLLLLLLLLLLLLo',
+  '.ooLLLLLLLLLLoo.',
+  '...oooooooooo...',
+];
+const CHEW_PAL = { o: '#2b0a12', L: '#e2435c', w: '#fff8ee', d: '#3a0b18', t: '#ff7a9a' };
+function makeChewIcon() {
+  const c = document.createElement('canvas');
+  c.width = CHEW_MAP[0].length; c.height = CHEW_MAP.length;
+  const g = c.getContext('2d');
+  CHEW_MAP.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = CHEW_PAL[ch]; g.fillRect(x, y, 1, 1); } }));
+  return c;
+}
+const chewIconDefault = makeChewIcon();
+
+const fitDraw = (img) => (c, w, h) => {
+  c.imageSmoothingEnabled = false;
+  const sc = Math.min(w / img.width, h / img.height);
+  c.drawImage(img, (w - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc);
+};
 const ASSETS = [
-  { key: 'log', label: 'Log (thrown food and button icon)', size: `${LOG_W}×${LOG_H} pixel art (shown like ${LOG_GW}×${LOG_H / LOG_RES}), or any size (keeps its proportions)`,
-    draw: (c, w, h) => { c.imageSmoothingEnabled = false; const sc = Math.floor(Math.min(w / LOG_W, h / LOG_H)); c.drawImage(logSprite, (w - LOG_W * sc) / 2, (h - LOG_H * sc) / 2, LOG_W * sc, LOG_H * sc); } },
+  { key: 'food', label: 'Food (4 frames side by side: normal, bitten 1, 2, 3)', size: `${LOG_W * FOOD_FRAMES}×${LOG_H} (4 frames of ${LOG_W}×${LOG_H}), any scale`,
+    draw: fitDraw(foodStripDefault) },
+  { key: 'chew_icon', label: 'Chew button icon', size: `${CHEW_MAP[0].length}×${CHEW_MAP.length} pixel art, any scale`,
+    draw: fitDraw(chewIconDefault) },
 ];
 if (window.AssetPanel) {
   AssetPanel.init({
@@ -256,18 +367,20 @@ if (window.AssetPanel) {
     images: ASSETS,
   });
 }
-// The log image to draw: your art from 🎨 / assets/, else the built-in pixel log.
-const logImage = () => (window.AssetPanel && AssetPanel.image('log')) || logSprite;
+const foodImage = () => (window.AssetPanel && AssetPanel.image('food')) || foodStripDefault;
+const chewIcon = () => (window.AssetPanel && AssetPanel.image('chew_icon')) || chewIconDefault;
 
-// Draw the log centred at (x, y), `px` screen units per log pixel, rotated by `rot`.
-function drawLog(x, y, px, rot) {
-  const img = logImage();
-  const lw = LOG_GW * px, lh = (img.height / img.width) * lw;   // px = size of one game pixel
+// Draw one food frame centred at (x, y). `px` = size of one game pixel (the log is 14 game
+// pixels wide), `scale` shrinks it (pile), `frame` 0..3 = bite stage, `white` = hit flash.
+function drawFood(x, y, px, rot, frame = 0, scale = 1, white = false) {
+  const img = foodImage();
+  const fw = img.width / FOOD_FRAMES, fh = img.height;
+  const lw = LOG_GW * px * scale, lh = (fh / fw) * lw;
   ctx.save();
   ctx.translate(x, y);
   if (rot) ctx.rotate(rot);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
+  ctx.drawImage(white ? whiteOf(img) : img, Math.min(FOOD_FRAMES - 1, frame) * fw, 0, fw, fh, -lw / 2, -lh / 2, lw, lh);
   ctx.restore();
 }
 
@@ -298,25 +411,77 @@ function haptic(ms) {
 // ---- Feeding ------------------------------------------------------------------
 
 let count = 0;
-const logs = [];    // flying logs
-const popups = [];  // "+1" texts
+const logs = [];    // food flying in from the screen edges
+const pile = [];    // food in the mouth, oldest first: { x, y, vx, vy, rot, vr, hp, blink }
+const popups = [];  // floating texts: "+1", "Perfect!"
 let press = 0;      // button press animation (1 = just pressed)
+let nextArrival = 0.6;
+let lastMouthScreen = null;
 
 const buttonPos = () => ({ x: W / 2, y: H * CONFIG.button.y, r: CONFIG.button.radius });
+const rand = (a, b) => a + Math.random() * Math.max(0, b - a);
 
+// Food arrives on its own, from a random point on the left, right or top edge.
 function throwLog() {
-  // Random point on the left, right or top edge of the screen.
   const side = Math.floor(Math.random() * 3), m = 24;
   const sx = side === 0 ? -m : side === 1 ? W + m : 20 + Math.random() * (W - 40);
   const sy = side === 2 ? -m : 40 + Math.random() * (H * 0.55);
   const tc = CONFIG.throw;
   logs.push({
     sx, sy, x: sx, y: sy, t: 0,
-    dur: tc.minTime + Math.random() * Math.max(0, tc.maxTime - tc.minTime),
-    arc: tc.arcMin + Math.random() * Math.max(0, tc.arcMax - tc.arcMin),
-    rot: Math.random() * Math.PI * 2,
-    spin: (Math.random() * 2 - 1) * tc.spin,
+    dur: rand(tc.minTime, tc.maxTime), arc: rand(tc.arcMin, tc.arcMax),
+    rot: Math.random() * Math.PI * 2, spin: (Math.random() * 2 - 1) * tc.spin,
   });
+}
+
+// The mouth on screen: centre, and the pile area behind it (only seen through the mouth).
+function mouthScreen() {
+  const o = fire.origin(FIRE_X, FIRE_Y);
+  const [mx, my, mrx] = fire.mouthBox;
+  const x = o.ox + (mx + 0.5) * o.s, y = o.oy + (my + 0.5) * o.s;
+  const rx = Math.max(10, CONFIG.fire.mouthW * CONFIG.fire.bodyRadius * CONFIG.fire.width * CONFIG.fire.pixelScale) * CONFIG.food.pileZone;
+  const ry = rx * 0.75;
+  return { o, x, y, zx: x, zy: y + ry * CONFIG.food.pileY, rx, ry };
+}
+
+function popup(text, x, y, big) { popups.push({ text, x, y, age: 0, big: !!big }); }
+
+function swallowPiece(m, label) {
+  count += CONFIG.food.value;
+  if (label) popup(label, m.x, m.y - 70, true);
+  popup(`+${CONFIG.food.value}`, m.x, m.y - (label ? 40 : 55));
+  fire.swallow();
+  if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
+}
+
+// A tap on the Chew button: chomp; damage the oldest piece; Perfect if a piece is arriving.
+function chewTap() {
+  const m = mouthScreen();
+  fire.chomp();
+  // Shake the pile.
+  for (const p of pile) {
+    p.vy -= CONFIG.food.kick * rand(0.5, 1.1);
+    p.vx += (Math.random() - 0.5) * CONFIG.food.kick * 0.6;
+    p.vr += (Math.random() - 0.5) * 6;
+  }
+  // Perfect: a flying piece right at the mouth is swallowed at once.
+  let best = -1, bestD = CONFIG.perfectRadius;
+  logs.forEach((L, i) => { const d = Math.hypot(L.x - m.x, L.y - m.y); if (d <= bestD) { bestD = d; best = i; } });
+  if (best >= 0) {
+    logs.splice(best, 1);
+    swallowPiece(m, 'Perfect!');
+  }
+  // Normal chew on the oldest piece in the mouth.
+  const p = pile[0];
+  if (p) {
+    p.hp -= CONFIG.chewDamage;
+    p.blink = 0.12;
+    if (p.hp <= 0) {
+      pile.shift();
+      if (best < 0) swallowPiece(m);
+      else { count += CONFIG.food.value; popup(`+${CONFIG.food.value}`, m.x + 30, m.y - 40); }
+    }
+  }
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -326,49 +491,109 @@ canvas.addEventListener('pointerdown', (e) => {
   const b = buttonPos();
   if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
     press = 1;
-    throwLog();
-    if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);   // Android: right away
+    chewTap();
+    if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
   }
 });
 
-canvas.addEventListener('click', (e) => {
-  if (canVibrate || !CONFIG.haptics.onTap) return;
-  const r = canvas.getBoundingClientRect();
-  const x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
-  const b = buttonPos();
-  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) haptic(0);   // iPhone: tick on the completed tap
-});
+// Pile physics, in screen units relative to the pile area: gravity, walls, pieces pushing
+// each other, and lag when the flame moves.
+function updatePile(dt, m) {
+  const fc = CONFIG.food;
+  const n = Math.min(pile.length, fc.maxShown);
+  const pr = LOG_GW * CONFIG.fire.pixelScale * fc.pileSize * 0.34;   // piece radius for collisions
+  if (lastMouthScreen) {
+    const dx = m.zx - lastMouthScreen[0], dy = m.zy - lastMouthScreen[1];
+    for (let i = 0; i < n; i++) { pile[i].x -= dx * fc.sway; pile[i].y -= dy * fc.sway; }
+  }
+  lastMouthScreen = [m.zx, m.zy];
+  for (let i = 0; i < n; i++) {
+    const p = pile[i];
+    p.vy += fc.gravity * dt;
+    p.vx *= Math.exp(-2 * dt); p.vr *= Math.exp(-3 * dt);
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (p.blink > 0) p.blink -= dt;
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = pile[i], b = pile[j];
+      let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d >= pr * 2) continue;
+      if (d === 0) { dx = Math.random() - 0.5; dy = -1; d = Math.hypot(dx, dy); }
+      const push = (pr * 2 - d) / 2, nx = dx / d, ny = dy / d;
+      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rv < 0) { a.vx += nx * rv * 0.5; a.vy += ny * rv * 0.5; b.vx -= nx * rv * 0.5; b.vy -= ny * rv * 0.5; a.vr += rv * 0.01; }
+    }
+    // Walls: an ellipse.
+    const ix = m.rx - pr, iy = m.ry - pr;
+    for (let i = 0; i < n; i++) {
+      const p = pile[i];
+      const e = (p.x / ix) ** 2 + (p.y / iy) ** 2;
+      if (e > 1) {
+        const k = 1 / Math.sqrt(e);
+        p.x *= k; p.y *= k;
+        let nx = p.x / (ix * ix), ny = p.y / (iy * iy);
+        const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn > 0) { p.vx -= (1 + fc.bounce) * vn * nx; p.vy -= (1 + fc.bounce) * vn * ny; }
+      }
+    }
+  }
+}
 
 function updateFeeding(dt) {
   press = Math.max(0, press - dt * 6);
-  const o = fire.origin(FIRE_X, FIRE_Y);
-  const [mx, my] = fire.mouthPos;
-  const targetX = o.ox + (mx + 0.5) * o.s, targetY = o.oy + (my + 0.5) * o.s;
+  // Arrivals: on their own, at random intervals. Tapping never spawns food.
+  nextArrival -= dt;
+  if (nextArrival <= 0) { throwLog(); nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay); }
+  const m = mouthScreen();
   const obstacles = [];
   for (let i = logs.length - 1; i >= 0; i--) {
     const L = logs[i];
     L.t += dt;
     const u = Math.min(1, L.t / L.dur);
     const e = u * u * (3 - 2 * u) * 0.35 + u * 0.65;          // slightly eased, still fast at the end
-    L.x = L.sx + (targetX - L.sx) * e;                          // homes in on the mouth as the fire sways
-    L.y = L.sy + (targetY - L.sy) * e - L.arc * 4 * u * (1 - u);
+    L.x = L.sx + (m.x - L.sx) * e;                              // homes in on the mouth as the fire sways
+    L.y = L.sy + (m.y - L.sy) * e - L.arc * 4 * u * (1 - u);
     L.rot += L.spin * dt;
     if (u >= 1) {
+      // Arrived: into the mouth, on top of the pile. No queue outside: the mouth is never full.
       logs.splice(i, 1);
-      fire.chew(CONFIG.chewSeconds);                            // bite on arrival
-      if (CONFIG.haptics.onBite) haptic(CONFIG.haptics.biteMs);
-      count += CONFIG.feedPerLog;
-      popups.push({ x: targetX, y: o.oy + o.s * 6, age: 0, text: `+${CONFIG.feedPerLog}` });
+      pile.push({ x: rand(-8, 8), y: -m.ry * 0.7, vx: rand(-30, 30), vy: 60, rot: L.rot, vr: rand(-3, 3), hp: CONFIG.food.hp, blink: 0 });
       continue;
     }
-    // The flame reacts to the log: its position in fire pixels.
-    obstacles.push({ x: (L.x - o.ox) / o.s, y: (L.y - o.oy) / o.s, r: CONFIG.throw.colliderRadius });
+    obstacles.push({ x: (L.x - m.o.ox) / m.o.s, y: (L.y - m.o.oy) / m.o.s, r: CONFIG.throw.colliderRadius });
   }
   fire.setObstacles(obstacles);
+  updatePile(dt, m);
+  // The more it holds, the fuller and puffier it looks (eased).
+  const targetPuff = Math.min(CONFIG.food.maxPuff, pile.length * CONFIG.food.puffPerPiece);
+  puffNow += (targetPuff - puffNow) * Math.min(1, dt * 4);
+  fire.setPuff(puffNow);
   for (let i = popups.length - 1; i >= 0; i--) {
     popups[i].age += dt;
     if (popups[i].age > 0.9) popups.splice(i, 1);
   }
+}
+let puffNow = 0;
+
+// The pile, seen only through the mouth: clipped to the mouth's own pixels.
+function drawPile() {
+  const runs = fire.mouthRuns;
+  if (!runs.length || !pile.length) return;
+  const m = mouthScreen(), o = m.o;
+  ctx.save();
+  ctx.beginPath();
+  for (const [y, x0, x1] of runs) ctx.rect(o.ox + x0 * o.s, o.oy + y * o.s, (x1 - x0 + 1) * o.s, o.s);
+  ctx.clip();
+  const n = Math.min(pile.length, CONFIG.food.maxShown);
+  for (let i = n - 1; i >= 0; i--) {            // oldest drawn last, on top
+    const p = pile[i];
+    const stage = Math.max(0, Math.min(3, Math.floor((1 - p.hp / CONFIG.food.hp) * 4)));
+    drawFood(m.zx + p.x, m.zy + p.y, CONFIG.fire.pixelScale, p.rot, stage, CONFIG.food.pileSize, p.blink > 0);
+  }
+  ctx.restore();
 }
 
 // ---- Drawing --------------------------------------------------------------------
@@ -417,8 +642,10 @@ function drawButton() {
   // Gloss.
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.48, r * 0.42, r * 0.16, -0.25, 0, Math.PI * 2); ctx.fill();
-  // The log icon.
-  drawLog(0, r * 0.06, Math.max(2, Math.floor((r * 1.4) / LOG_GW)), -0.12);
+  // The chew icon.
+  const ic = chewIcon(), isz = r * 1.15, ish = isz * (ic.height / ic.width);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(ic, -isz / 2, -ish / 2 + r * 0.04, isz, ish);
   ctx.restore();
 }
 
@@ -427,12 +654,15 @@ function drawHud() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
-  drawLog(W / 2 - 36, 30, 2, 0);
+  drawFood(W / 2 - 36, 30, 2, 0);
+  // Pieces waiting in the mouth.
+  if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;
     ctx.globalAlpha = 1 - k * k;
-    outlinedText(p.text, p.x, p.y - k * 40, 22 + (k < 0.15 ? (0.15 - k) * 60 : 0), '#ffcf3f');
+    const sz = (p.big ? 28 : 22) + (k < 0.15 ? (0.15 - k) * 60 : 0);
+    outlinedText(p.text, p.x, p.y - k * 40, sz, p.big ? '#7ff6ff' : '#ffcf3f');
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
@@ -487,8 +717,9 @@ function frame() {
   ctx.ellipse(FIRE_X, FIRE_Y, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
   ctx.fill();
   fire.draw(ctx, FIRE_X, FIRE_Y);
-  // Flying logs, in front of the fire, at the fire's pixel size.
-  for (const L of logs) drawLog(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
+  drawPile();
+  // Flying food, in front of the fire, at the fire's pixel size.
+  for (const L of logs) drawFood(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
   drawButton();
   drawHud();
 
@@ -519,5 +750,5 @@ function frame() {
 
 window.CONFIG = CONFIG;
 window.fire = fire;
-window.feed = { get count() { return count; }, get logs() { return logs; }, throwLog };
+window.feed = { get count() { return count; }, get logs() { return logs; }, get pile() { return pile; }, throwLog, chewTap, mouthScreen };
 requestAnimationFrame(frame);
