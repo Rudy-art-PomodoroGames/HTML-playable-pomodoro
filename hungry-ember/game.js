@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 33;
+const BUILD = 34;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -46,8 +46,6 @@ const CONFIG = {
   },
   food: {
     minDelay: 0.8, maxDelay: 2.2,     // seconds between two arrivals (random in between)
-    hp: 10,                           // HP of one piece
-    value: 1,                         // added to the counter when a piece is swallowed
     pileSize: 0.55,                   // size of a piece in the mouth, compared to a flying one
     pileZone: 3.5,                    // size of the pile area, compared to the mouth width
     pileY: -0.35,                     // pile area height offset (share of its height, negative = higher)
@@ -59,6 +57,18 @@ const CONFIG = {
     maxPuff: 0.3,                     // fullest the flame gets
     maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
   },
+  // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
+  stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
+  foods: {
+    match: { hp: 4, value: 1 },
+    paper: { hp: 10, value: 3 },
+    pencil: { hp: 25, value: 6 },
+    spoon: { hp: 60, value: 15 },
+    book: { hp: 150, value: 40 },
+    log: { hp: 375, value: 100 },
+    box: { hp: 900, value: 250 },
+    chair: { hp: 2200, value: 600 },
+  },
   chewDamage: 3,
   perfectRadius: 34,
   perfectRing: { color: '#7ff6ff', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
@@ -66,11 +76,11 @@ const CONFIG = {
     minTime: 0.6, maxTime: 0.85,      // flight time of a log, in seconds (random in between)
     arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
     spin: 9,                          // max spin speed of a flying log
-    colliderRadius: 5,                // how big the log is for the flame (fire pixels)
+    colliderRadius: 5,                // how big the log is for the flame (fire pixels); other foods scale with their size
   },
   fury: {
-    perSwallow: 5,          // % of the bar filled by each piece swallowed
-    perPerfect: 15,         // % filled by a piece swallowed with a Perfect tap
+    perSwallow: 1.25,       // % of the bar filled by each piece swallowed
+    perPerfect: 3.75,       // % filled by a piece swallowed with a Perfect tap
     duration: 6,            // seconds of Fury
     valueMult: 2,           // value of everything swallowed during Fury (×)
     bonusMult: 0.5,         // end bonus = what you ate during Fury × this
@@ -88,9 +98,6 @@ const CONFIG = {
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   button: { radius: 57, y: 0.885 },
-  background: '#170935',
-  backgroundGlow: '#33137a',
-  backgroundHue: 0,
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -154,8 +161,11 @@ const CONFIG_HELP = {
   'fire.seed': 'Changes the flame pattern without changing its style.',
   'food.minDelay': 'Shortest time between two food arrivals, in seconds. Food arrives on its own; tapping doesn\'t spawn it.',
   'food.maxDelay': 'Longest time between two food arrivals, in seconds. Each arrival picks a time in between.',
-  'food.hp': 'HP of one piece of food. Each tap removes Chew Damage from the oldest piece in the mouth.',
-  'food.value': 'Added to the counter when a piece is swallowed (or eaten with a Perfect).',
+  stage: 'Which food arrives now: 1 match, 2 paper ball, 3 pencil, 4 wooden spoon, 5 book, 6 log, 7 cardboard box, 8 wooden chair. For reviewing the stages until the meta decides it. Applies to the next arrival.',
+  ...Object.fromEntries(['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'].flatMap((k) => [
+    [`foods.${k}.hp`, `HP of the ${k}: each tap removes Chew Damage from the oldest piece in the mouth. Applies to the next arrival.`],
+    [`foods.${k}.value`, `Added to the counter when a ${k} is swallowed (or eaten with a Perfect).`],
+  ])),
   'food.pileSize': 'Size of a piece inside the mouth, compared to a flying piece.',
   'food.pileZone': 'Size of the area where pieces pile up behind the mouth, compared to the mouth width. You only see it through the mouth.',
   'food.pileY': 'Moves the pile area up (negative) or down (positive), as a share of its height.',
@@ -195,7 +205,7 @@ const CONFIG_HELP = {
   'throw.arcMin': 'Lowest arc of a thrown log, in game units.',
   'throw.arcMax': 'Highest arc of a thrown log. Each throw picks a height in between.',
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
-  'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels.',
+  'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels. Other foods scale with their size (a match is smaller, a chair bigger).',
   'fury.perSwallow': 'Fury bar: % filled by each piece swallowed (normal play only).',
   'fury.perPerfect': 'Fury bar: % filled by a piece swallowed with a Perfect tap (normal play only).',
   'fury.duration': 'How long Fury lasts, in seconds. The bar drains as a timer.',
@@ -221,9 +231,6 @@ const CONFIG_HELP = {
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
   'button.radius': 'Size of the Chew button.',
   'button.y': 'Height of the Chew button: 0 = top of the screen, 1 = bottom.',
-  background: 'Background colour at the edges of the screen.',
-  backgroundGlow: 'Lighter background colour behind the fire, fading out to the edges.',
-  backgroundHue: 'Turns both background colours around the colour wheel together, in degrees (0 = original).',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -246,7 +253,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
-    sliders: { 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], backgroundHue: [-180, 180, 1], 'fire.resolution': [0.5, 3, 0.25] },
+    sliders: { stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
     onRestart: () => { furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
@@ -255,109 +262,16 @@ if (window.SettingsPanel) {
 
 const fire = EmberFire.create(CONFIG.fire);
 
-// ---- Pixel-art log (built pixel by pixel; replaceable in 🎨) ------------------
+// ---- Foods (the 8 stages of level 1) and the room, built pixel by pixel; replaceable in 🎨 ----
 
-// The log is drawn at 3× pixel density (42×24) but shown at the same size as before
-// (14×8 "game pixels"), so it's rounder and more detailed.
-const LOG_RES = 3;
-const LOG_W = 42, LOG_H = 24;              // sprite pixels
-const LOG_GW = LOG_W / LOG_RES;            // width in game pixels (14), used for sizing on screen
-function makeLogSprite() {
-  const c = document.createElement('canvas');
-  c.width = LOG_W; c.height = LOG_H;
-  const g = c.getContext('2d');
-  const P = {
-    o: '#2a1409',                                                       // outline
-    b0: '#d8a05a', b1: '#b77836', b2: '#93582b', b3: '#6e3e1c', b4: '#4f2a12',   // bark, light to dark
-    rim: '#7a4520',                                                     // bark ring around the cut end
-    sap: '#f6dfae', r1: '#f0cf98', r2: '#b67d44', heart: '#a0652f', crack: '#5a3216',
-  };
-  const grid = Array.from({ length: LOG_H }, () => Array(LOG_W).fill(null));
-  const hsh = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
-  const cy = 11.5, ry = 10.5, ex = 6.5, erx = 5.6, endX = 38, endRx = 3;
-
-  // Bark body: a cylinder, lit from the top. Grooves wobble along the length.
-  for (let y = 0; y < LOG_H; y++) {
-    const v = (y + 0.5 - cy) / ry;                   // -1 top .. 1 bottom
-    if (Math.abs(v) > 1) continue;
-    for (let x = Math.floor(ex); x < LOG_W; x++) {
-      if (x + 0.5 > endX) {                          // rounded far end
-        const dx = (x + 0.5 - endX) / endRx;
-        if (dx * dx + v * v > 1) continue;
-      }
-      let shade = v < -0.62 ? 0 : v < -0.2 ? 1 : v < 0.38 ? 2 : v < 0.78 ? 3 : 4;
-      // Grooves: wavy darker streaks running along the log.
-      for (const gy of [-0.35, 0.15, 0.55]) {
-        const wob = Math.sin(x * 0.45 + gy * 9) * 0.07;
-        const dash = Math.sin(x * 0.7 + gy * 13) > -0.35;                     // broken, not one long line
-        if (dash && Math.abs(v - gy - wob) < 0.07) shade = Math.min(4, shade + 1);
-      }
-      if (shade <= 2 && hsh(x, y) > 0.93) shade = Math.max(0, shade - 1);    // light flecks
-      if (x + 0.5 > endX - 1.5 && shade < 4) shade++;                        // darker toward the far end
-      grid[y][x] = 'b' + shade;
-    }
-  }
-  // A knot on the side.
-  for (let y = 4; y <= 10; y++) for (let x = 24; x <= 31; x++) {
-    const d = Math.hypot((x + 0.5 - 27.5) / 2.6, (y + 0.5 - 7) / 1.8);
-    if (d <= 1 && grid[y][x]) grid[y][x] = d < 0.45 ? 'b4' : d < 0.75 ? 'b2' : 'b4';
-  }
-  // The cut end: bark rim, sapwood, growth rings, darker heart, and a small crack.
-  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < 14; x++) {
-    const dx = (x + 0.5 - ex) / erx, dy = (y + 0.5 - cy) / ry, d = Math.sqrt(dx * dx + dy * dy);
-    if (d > 1) continue;
-    let col;
-    if (d > 0.88) col = 'rim';
-    else if (d > 0.76) col = 'sap';
-    else if (d < 0.16) col = 'heart';
-    else col = Math.floor(d * 6.5) % 2 ? 'r2' : 'r1';   // a few clear growth rings
-    const ang = Math.atan2(dy, dx);
-    if (d > 0.2 && d < 0.72 && Math.abs(ang - 0.9) < 0.16) col = 'crack';
-    if (col === 'sap' && dx + dy > 0.7) col = 'r1';                         // a bit darker lower-right
-    grid[y][x] = col;
-  }
-  // 1px outline around everything.
-  const filled = grid.map((r) => r.map((v) => v !== null));
-  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < LOG_W; x++) {
-    if (filled[y][x]) continue;
-    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (filled[y + ay] && filled[y + ay][x + ax]) { grid[y][x] = 'o'; break; }
-    }
-  }
-  for (let y = 0; y < LOG_H; y++) for (let x = 0; x < LOG_W; x++) {
-    if (!grid[y][x]) continue;
-    g.fillStyle = P[grid[y][x]];
-    g.fillRect(x, y, 1, 1);
-  }
-  return c;
-}
-const logSprite = makeLogSprite();
-
-// Food art is one image with 4 frames side by side: normal, bitten once, twice, three times.
-// The built-in one is made from the pixel log, with bite-shaped chunks taken out.
+const FOODS = EmberFoods.build();           // key -> { name, sprite, strip (4 frames), w, h }
+const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
-function makeFoodStrip() {
-  const c = document.createElement('canvas');
-  c.width = LOG_W * FOOD_FRAMES; c.height = LOG_H;
-  const g = c.getContext('2d');
-  // Bite spots (sprite pixels): each is a scallop of 3 circles.
-  const bites = [[37, 4], [39, 19], [22, 2]];
-  for (let f = 0; f < FOOD_FRAMES; f++) {
-    g.drawImage(logSprite, f * LOG_W, 0);
-    g.save();
-    g.beginPath(); g.rect(f * LOG_W, 0, LOG_W, LOG_H); g.clip();
-    g.globalCompositeOperation = 'destination-out';
-    for (let k = 0; k < f; k++) {
-      const [bx, by] = bites[k];
-      for (const [dx, dy, r] of [[0, 0, 4.2], [-3.5, 1.5, 3], [3.5, 1.5, 3]]) {
-        g.beginPath(); g.arc(f * LOG_W + bx + dx, by + (by < 12 ? -dy : dy), r, 0, Math.PI * 2); g.fill();
-      }
-    }
-    g.restore();
-  }
-  return c;
-}
-const foodStripDefault = makeFoodStrip();
+const LOG_GW = FOODS.log.w / FOOD_RES;      // the log's width in game pixels (14): reference size
+const room = EmberRoom.create(W, H);
+// The food arriving now: CONFIG.stage 1..8.
+const stageKey = () => EmberFoods.ORDER[Math.max(1, Math.min(8, Math.round(CONFIG.stage))) - 1];
+
 // White silhouettes of a food strip, for the hit flash. Cached per image.
 const whiteCache = new WeakMap();
 function whiteOf(img) {
@@ -381,8 +295,10 @@ const fitDraw = (img) => (c, w, h) => {
   c.drawImage(img, (w - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc);
 };
 const ASSETS = [
-  { key: 'food', label: 'Food (4 frames side by side: normal, bitten 1, 2, 3)', size: `${LOG_W * FOOD_FRAMES}×${LOG_H} (4 frames of ${LOG_W}×${LOG_H}), any scale`,
-    draw: fitDraw(foodStripDefault) },
+  ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
+    size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
+  { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
+  { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere)', size: `${room.PW}×${room.PH}, same as the room`, draw: fitDraw(room.light) },
 ];
 if (window.AssetPanel) {
   AssetPanel.init({
@@ -393,14 +309,15 @@ if (window.AssetPanel) {
     images: ASSETS,
   });
 }
-const foodImage = () => (window.AssetPanel && AssetPanel.image('food')) || foodStripDefault;
+const assetImg = (key) => (window.AssetPanel && AssetPanel.image(key)) || null;
+const foodImage = (k) => assetImg('food-' + k) || FOODS[k].strip;
 
-// Draw one food frame centred at (x, y). `px` = size of one game pixel (the log is 14 game
-// pixels wide), `scale` shrinks it (pile), `frame` 0..3 = bite stage, `white` = hit flash.
-function drawFood(x, y, px, rot, frame = 0, scale = 1, white = false) {
-  const img = foodImage();
+// Draw one food frame centred at (x, y). `px` = size of one game pixel, `scale` shrinks it (pile),
+// `frame` 0..3 = bite stage, `white` = hit flash. Each food keeps its own size (match small, chair big).
+function drawFood(k, x, y, px, rot, frame = 0, scale = 1, white = false) {
+  const img = foodImage(k);
   const fw = img.width / FOOD_FRAMES, fh = img.height;
-  const lw = LOG_GW * px * scale, lh = (fh / fw) * lw;
+  const lw = (FOODS[k].w / FOOD_RES) * px * scale, lh = (fh / fw) * lw;
   ctx.save();
   ctx.translate(x, y);
   if (rot) ctx.rotate(rot);
@@ -408,6 +325,8 @@ function drawFood(x, y, px, rot, frame = 0, scale = 1, white = false) {
   ctx.drawImage(white ? whiteOf(img) : img, Math.min(FOOD_FRAMES - 1, frame) * fw, 0, fw, fh, -lw / 2, -lh / 2, lw, lh);
   ctx.restore();
 }
+// Size of a food compared to the log (for colliders), from its biggest side.
+const foodSize = (k) => Math.max(FOODS[k].w, FOODS[k].h) / FOODS.log.w;
 
 // ---- Haptics -------------------------------------------------------------------
 // Android: navigator.vibrate. iPhone (any browser, they all use Safari's engine): there is
@@ -455,7 +374,7 @@ function throwLog() {
   const sy = side === 2 ? -m : 40 + Math.random() * (H * 0.55);
   const tc = CONFIG.throw;
   logs.push({
-    sx, sy, x: sx, y: sy, t: 0,
+    kind: stageKey(), sx, sy, x: sx, y: sy, t: 0,
     dur: rand(tc.minTime, tc.maxTime), arc: rand(tc.arcMin, tc.arcMax),
     rot: Math.random() * Math.PI * 2, spin: (Math.random() * 2 - 1) * tc.spin,
   });
@@ -477,8 +396,8 @@ function popup(text, x, y, big) {
 }
 
 // Adds a swallowed piece's value (× during Fury) and fills the Fury bar. Returns the value.
-function gain(perfect) {
-  const v = CONFIG.food.value * (furyOn ? CONFIG.fury.valueMult : 1);
+function gain(perfect, kind) {
+  const v = CONFIG.foods[kind].value * (furyOn ? CONFIG.fury.valueMult : 1);
   count += v;
   if (furyOn) furyEaten += v;
   else {
@@ -509,8 +428,8 @@ function endFury() {
   nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay);
 }
 
-function swallowPiece(m, label) {
-  const v = gain(label === 'Perfect!');
+function swallowPiece(m, label, kind) {
+  const v = gain(label === 'Perfect!', kind);
   if (label) popup(label, m.x, m.y - 70, true);
   popup(`+${v}`, m.x, m.y - (label ? 40 : 55));
   fire.swallow();
@@ -532,8 +451,8 @@ function chewTap() {
   let best = -1, bestD = CONFIG.perfectRadius;
   logs.forEach((L, i) => { const d = Math.hypot(L.x - m.x, L.y - m.y); if (d <= bestD) { bestD = d; best = i; } });
   if (best >= 0) {
-    logs.splice(best, 1);
-    swallowPiece(m, 'Perfect!');
+    const L = logs.splice(best, 1)[0];
+    swallowPiece(m, 'Perfect!', L.kind);
     rings.push({ age: 0 });                                     // luminous ring popping around the flame
   }
   // Normal chew on the oldest piece in the mouth.
@@ -543,22 +462,23 @@ function chewTap() {
     p.blink = 0.12;
     if (p.hp <= 0) {
       pile.shift();
-      if (best < 0) swallowPiece(m);
-      else { const v = gain(false); popup(`+${v}`, m.x + 30, m.y - 40); }
+      if (best < 0) swallowPiece(m, undefined, p.kind);
+      else { const v = gain(false, p.kind); popup(`+${v}`, m.x + 30, m.y - 40); }
     }
   }
 }
 
 // Fury tap: no timing, every tap is a Perfect and swallows the current piece at once (mashing allowed).
 function furyTap(m) {
-  if (pile.length) pile.shift();
+  let kind;
+  if (pile.length) kind = pile.shift().kind;
   else {
     let best = -1, bestD = Infinity;                           // nothing in the mouth yet: the closest piece on its way
     logs.forEach((L, i) => { const d = Math.hypot(L.x - m.x, L.y - m.y); if (d < bestD) { bestD = d; best = i; } });
     if (best < 0) return;
-    logs.splice(best, 1);
+    kind = logs.splice(best, 1)[0].kind;
   }
-  swallowPiece(m, 'Perfect!');
+  swallowPiece(m, 'Perfect!', kind);
   rings.push({ age: 0 });
 }
 
@@ -656,10 +576,10 @@ function updateFeeding(dt) {
       // Arrived: into the mouth, on top of the pile. No queue outside: the mouth is never full.
       logs.splice(i, 1);
       fire.arrive();                                            // feedback: mouth opens, flame pops and dips
-      pile.push({ x: rand(-8, 8), y: -m.ry * 0.7, vx: rand(-30, 30), vy: 60, rot: L.rot, vr: rand(-3, 3), hp: CONFIG.food.hp, blink: 0 });
+      pile.push({ x: rand(-8, 8), y: -m.ry * 0.7, vx: rand(-30, 30), vy: 60, rot: L.rot, vr: rand(-3, 3), kind: L.kind, hp: CONFIG.foods[L.kind].hp, blink: 0 });
       continue;
     }
-    obstacles.push({ x: (L.x - m.o.ox) / m.o.s, y: (L.y - m.o.oy) / m.o.s, r: CONFIG.throw.colliderRadius });
+    obstacles.push({ x: (L.x - m.o.ox) / m.o.s, y: (L.y - m.o.oy) / m.o.s, r: CONFIG.throw.colliderRadius * foodSize(L.kind) });
   }
   fire.setObstacles(obstacles);
   updatePile(dt, m);
@@ -713,8 +633,8 @@ function drawPile() {
   const n = Math.min(pile.length, CONFIG.food.maxShown);
   for (let i = n - 1; i >= 0; i--) {            // oldest drawn last, on top
     const p = pile[i];
-    const stage = Math.max(0, Math.min(3, Math.floor((1 - p.hp / CONFIG.food.hp) * 4)));
-    drawFood(m.zx + p.x, m.zy + p.y, CONFIG.fire.pixelScale, p.rot, stage, CONFIG.food.pileSize, p.blink > 0);
+    const stage = Math.max(0, Math.min(3, Math.floor((1 - p.hp / CONFIG.foods[p.kind].hp) * 4)));
+    drawFood(p.kind, m.zx + p.x, m.zy + p.y, CONFIG.fire.pixelScale, p.rot, stage, CONFIG.food.pileSize, p.blink > 0);
   }
   ctx.restore();
 }
@@ -784,7 +704,7 @@ function drawHud() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
-  drawFood(W / 2 - 36, 30, 2, 0);
+  drawFood(stageKey(), W / 2 - 36, 30, 2 * Math.min(1.6, 1 / foodSize(stageKey()) ** 0.5), 0);
   drawFuryBar();
   // Pieces waiting in the mouth.
   if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
@@ -828,28 +748,6 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// Background colours after backgroundHue. Only recomputed when a colour or the hue changes.
-let bgSig = '', bgCols = ['#000', '#000'];
-function hueRotateHex(hex, deg) {
-  let r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
-  if (!deg || mx === mn) return hex;
-  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-  let h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6;
-  h = (h + deg / 360 + 1) % 1;
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
-  const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  return '#' + [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
-}
-function backgroundColors() {
-  const sig = CONFIG.background + CONFIG.backgroundGlow + CONFIG.backgroundHue;
-  if (sig !== bgSig) {
-    bgSig = sig;
-    bgCols = [hueRotateHex(CONFIG.background, CONFIG.backgroundHue), hueRotateHex(CONFIG.backgroundGlow, CONFIG.backgroundHue)];
-  }
-  return bgCols;
-}
-
 // ---- Loop --------------------------------------------------------------------
 
 let last = performance.now();
@@ -864,13 +762,8 @@ function frame() {
   updateFeeding(dt);
   fire.update(dt);
 
-  // Background: lighter behind the fire, darker at the edges, turned by backgroundHue.
-  const [bgEdge, bgMid] = backgroundColors();
-  const bg = ctx.createRadialGradient(FIRE_X, FIRE_Y - 130, 20, FIRE_X, FIRE_Y - 130, 330);
-  bg.addColorStop(0, bgMid);
-  bg.addColorStop(1, bgEdge);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+  // The living room, its flickering firelight, and the Fury look (red room, speed lines).
+  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'));
   // Ground shadow under the fire.
   ctx.fillStyle = 'rgba(8,0,24,0.5)';
   ctx.beginPath();
@@ -880,7 +773,7 @@ function frame() {
   drawPile();
   drawRings();
   // Flying food, in front of the fire, at the fire's pixel size.
-  for (const L of logs) drawFood(L.x, L.y, CONFIG.fire.pixelScale, L.rot);
+  for (const L of logs) drawFood(L.kind, L.x, L.y, CONFIG.fire.pixelScale, L.rot);
   if (furyMix > 0) {                                            // Fury: warm tint over the screen
     ctx.globalAlpha = CONFIG.fury.tintAlpha * furyMix;
     ctx.fillStyle = CONFIG.fury.tintColor;
@@ -920,15 +813,28 @@ function frame() {
 }
 
 window.CONFIG = CONFIG;
+window.FOODS = FOODS;
+window.room = room;
 window.fire = fire;
 window.feed = { get fury() { return { meter: furyMeter, on: furyOn, t: furyT, eaten: furyEaten }; }, fillFury: () => { if (!furyOn) startFury(); }, get count() { return count; }, get logs() { return logs; }, get pile() { return pile; }, throwLog, chewTap, mouthScreen };
 requestAnimationFrame(frame);
 
-// Cheat panel (🕹): testing shortcuts. Fill Fury starts Fury right away and closes the panel.
+// Cheat panel (🕹): testing shortcuts. Fill Fury starts Fury right away; Next food / Food pick the
+// stage (1 match … 8 chair) to review the foods. Each closes the panel.
+const closeCheats = () => document.querySelector('.cp-overlay .cp-head button').click();
+function setStage(n) {
+  CONFIG.stage = Math.max(1, Math.min(8, Math.round(n)));
+  popup(`${CONFIG.stage}. ${FOODS[stageKey()].name}`, W / 2, H * 0.3, true);
+  nextArrival = Math.min(nextArrival, 0.3);
+}
 if (window.CheatPanel) {
   CheatPanel.init({
     mount: canvas.parentElement,
     onToggle: () => {},
-    cheats: [{ label: 'Fill Fury', onClick: () => { if (!furyOn) startFury(); document.querySelector('.cp-overlay .cp-head button').click(); } }],
+    cheats: [
+      { label: 'Fill Fury', onClick: () => { if (!furyOn) startFury(); closeCheats(); } },
+      { label: 'Next food', onClick: () => { setStage(CONFIG.stage % 8 + 1); closeCheats(); } },
+      { label: 'Food', fields: [{ key: 'stage', label: 'Stage', value: 1, min: 1, max: 8 }], onClick: ({ stage }) => { setStage(stage); closeCheats(); } },
+    ],
   });
 }
