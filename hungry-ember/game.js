@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 59;
+const BUILD = 60;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -102,6 +102,7 @@ const CONFIG = {
     burpOpen: 3,            // end burp: how wide the mouth opens
     burpScale: 0.3,         // end burp: how much the flame pops up
     barColor: '#ffd23f',
+    liquidColor: '#e8322a',
     thermoX: 330, thermoY: 0.44, thermoHeight: 130, textSize: 13,   // the vertical thermometer on the right
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
@@ -306,7 +307,8 @@ const CONFIG_HELP = {
   'fury.blendTime': 'Seconds for the Fury look (size, shake, tint) to blend in and out.',
   'fury.burpOpen': 'End of Fury burp: how wide the mouth opens (1 = as wide as a chomp).',
   'fury.burpScale': 'End of Fury burp: how much the flame pops up for a moment (0.3 = 30%).',
-  'fury.barColor': 'Colour of the Fury thermometer fill and of the word FURY.',
+  'fury.barColor': 'Colour of the word FURY.',
+  'fury.liquidColor': 'Colour of the liquid in the Fury thermometer (fully opaque).',
   'fury.thermoX': 'Fury thermometer: horizontal position of its centre (the screen is 360 wide).',
   'fury.thermoY': 'Fury thermometer: vertical position of its centre (0 = top, 1 = bottom).',
   'fury.thermoHeight': 'Fury thermometer: height, in game units (FURY is written vertically above it).',
@@ -1158,9 +1160,9 @@ function drawFuryBar() {
   ctx.save();
   ctx.imageSmoothingEnabled = img.width > w * 1.5;
   const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
-  if (furyOn) { ctx.shadowColor = fc.barColor; ctx.shadowBlur = 6 + pulse * 10; }
+  if (furyOn) { ctx.shadowColor = fc.liquidColor; ctx.shadowBlur = 6 + pulse * 10; }
   const fy = ins.neck - k * (ins.neck - ins.top);                // k = 0: only the bulb is full
-  drawGauge(img, ins, x, y, w, h, fc.barColor, 0, fy, img.width, ins.bot);
+  drawGauge(img, ins, x, y, w, h, fc.liquidColor, 0, fy, img.width, ins.bot);
   ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
