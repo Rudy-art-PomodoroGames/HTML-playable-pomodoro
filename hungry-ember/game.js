@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 51;
+const BUILD = 52;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -103,7 +103,13 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  button: { width: 150, height: 80, y: 0.885, pixel: 5, pressDepth: 2, fontSize: 46, fontWeight: 400, slice: { left: 3, top: 3, right: 3, bottom: 6 } },
+  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.46, iconSize: 0.6, badgeSize: 0.5, priceY: 0.81, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
+  upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
+    att: { title: 'ATTACK', base: 10, growth: 1.6, add: 1 },             // +damage per tap
+    food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9 },      // time between food arrivals × mult
+    autoTime: { title: 'AUTO SPEED', base: 25, growth: 1.8, mult: 0.85, min: 0.1 },   // seconds between auto hits × mult
+    autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, add: 1 },       // +damage per auto hit
+  },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -183,8 +189,38 @@ const CONFIG_HELP = {
   'food.puffPerPiece': 'How much fuller (wider, puffier) the flame gets per piece it holds.',
   'food.maxPuff': 'The fullest the flame can get, however much it holds.',
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
-  chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
+  chewDamage: 'Damage each tap on the screen does to the oldest piece in the mouth (before Attack upgrades). Food HP ÷ Chew Damage = taps per piece.',
   'idle.damage': 'Idle burn: HP the flame takes off the oldest piece in its mouth on its own, without tapping. 0 = off. Pieces finished this way do not fill the Fury bar.',
+  'shop.y': 'Height of the upgrade panels: 0 = top of the screen, 1 = bottom.',
+  'shop.width': 'Width of one upgrade panel, in game units (the screen is 360 wide). The height follows the panel art.',
+  'shop.gap': 'Space between two upgrade panels.',
+  'shop.titleSize': 'Size of the title text at the top of each panel.',
+  'shop.priceSize': 'Size of the price text in the green button.',
+  'shop.titleY': 'Where the title sits, from the top of the panel (0) to the bottom (1). Matches the panel art.',
+  'shop.iconY': 'Where the icon sits, from the top of the panel (0) to the bottom (1).',
+  'shop.iconSize': 'Icon size, as a share of the panel width.',
+  'shop.badgeSize': 'Size of the small timer / ATT badge on the top right of the icon, as a share of the icon.',
+  'shop.priceY': 'Where the green button and its price sit (their middle), from the top of the panel (0) to the bottom (1).',
+  'shop.buttonWidth': 'Width of the green button, as a share of the panel width. Its height follows the button art.',
+  'shop.pressDepth': 'How far the green button sinks when tapped.',
+  'shop.poorAlpha': 'Opacity of a panel you can\'t afford yet (1 = no change).',
+  'upgrades.att.title': 'Attack upgrade: title on the panel.',
+  'upgrades.att.base': 'Attack upgrade: price of the first level, in coins.',
+  'upgrades.att.growth': 'Attack upgrade: price × this at each level.',
+  'upgrades.att.add': 'Attack upgrade: damage added to each tap per level (on top of chewDamage).',
+  'upgrades.food.title': 'Food rate upgrade: title on the panel.',
+  'upgrades.food.base': 'Food rate upgrade: price of the first level, in coins.',
+  'upgrades.food.growth': 'Food rate upgrade: price × this at each level.',
+  'upgrades.food.mult': 'Food rate upgrade: time between two food arrivals × this per level (0.9 = 10% faster each level).',
+  'upgrades.autoTime.title': 'Auto speed upgrade: title on the panel.',
+  'upgrades.autoTime.base': 'Auto speed upgrade: price of the first level, in coins.',
+  'upgrades.autoTime.growth': 'Auto speed upgrade: price × this at each level.',
+  'upgrades.autoTime.mult': 'Auto speed upgrade: seconds between two auto hits × this per level.',
+  'upgrades.autoTime.min': 'Auto speed upgrade: the auto hits never come faster than this (seconds).',
+  'upgrades.autoAtt.title': 'Auto attack upgrade: title on the panel.',
+  'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
+  'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
+  'upgrades.autoAtt.add': 'Auto attack upgrade: damage added to each auto hit per level (on top of idle.damage).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
   'att.valueSize': 'Damage text: size of the damage number under ATT.',
@@ -256,17 +292,6 @@ const CONFIG_HELP = {
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
-  'button.width': 'Width of the Chew button, in game units (the screen is 360 wide). The corners keep their size; the middle stretches.',
-  'button.height': 'Height of the Chew button, in game units.',
-  'button.pressDepth': 'How many art pixels the button face drops onto its lip when tapped.',
-  'button.fontSize': 'Size of the CHEW text, in game units.',
-  'button.fontWeight': 'Weight of the CHEW text (Jersey 10 has one weight: 400).',
-  'button.slice.left': '9-slice: art pixels on the left of the button image that never stretch (corner and edge). Change only with a new button image.',
-  'button.slice.top': '9-slice: art pixels at the top that never stretch.',
-  'button.slice.right': '9-slice: art pixels on the right that never stretch.',
-  'button.slice.bottom': '9-slice: art pixels at the bottom that never stretch (the lip).',
-  'button.y': 'Height of the Chew button: 0 = top of the screen, 1 = bottom.',
-  'button.pixel': 'Size of one art pixel of the Chew button, in game units. Bigger = chunkier corners and edges.',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -292,7 +317,7 @@ if (window.SettingsPanel) {
     sliders: { vignette: [0, 1, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    onRestart: () => { for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -355,6 +380,27 @@ function drawCoinFrame(img, sh, f, x, y, size) {
   ctx.imageSmoothingEnabled = sh.maxW > size * 1.5;              // big art shrunk down: smooth; small pixel art: crisp
   ctx.drawImage(img, s0, sh.top, e - s0, sh.h, x - fw / 2, y - fh / 2, fw, fh);
 }
+// Fallbacks drawn in code if the upgrade art is missing.
+const iconFallbacks = {};
+function iconFallback(k) {
+  if (iconFallbacks[k]) return iconFallbacks[k];
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  if (k === 'panel') {
+    c.width = 76; c.height = 88;
+    g.fillStyle = '#4a2a1c'; g.fillRect(0, 0, 76, 88);
+    g.fillStyle = '#dcae88'; g.fillRect(2, 2, 72, 84);
+    g.fillStyle = '#f3e4cb'; g.fillRect(2, 21, 72, 64);
+  } else if (k === 'button') {
+    c.width = 64; c.height = 22;
+    g.fillStyle = '#16481b'; g.fillRect(0, 0, 64, 22);
+    g.fillStyle = '#7ee04a'; g.fillRect(2, 2, 60, 16);
+  } else {
+    c.width = c.height = 16;
+    g.fillStyle = { sword: '#c8d0dc', flame: '#f56e14', timer: '#f4f4f0' }[k];
+    g.beginPath(); g.arc(8, 8, 7, 0, 7); g.fill();
+  }
+  return (iconFallbacks[k] = c);
+}
 const PUFF = { w: 32, h: 28, cols: 4, frames: 13, fps: 30, pivot: [16, 16] };
 const puffFallback = (() => { const c = document.createElement('canvas'); c.width = PUFF.w * PUFF.cols; c.height = PUFF.h * Math.ceil(PUFF.frames / PUFF.cols); const g = c.getContext('2d');
   for (let i = 0; i < PUFF.frames; i++) { const u = i / PUFF.frames, r = 3 + 8 * Math.sin(u * Math.PI); if (r < 1) continue;
@@ -368,7 +414,11 @@ const fitDraw = (img) => (c, w, h) => {
 const ASSETS = [
   ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
-  { key: 'button', label: 'Chew button: a pixel-art 9-slice (corners and edges keep their size, the middle stretches; ⚙ button.slice sets the borders)', size: '25×27 art pixels', draw: (c, w, h) => fitDraw(buttonFallback)(c, w, h) },
+  { key: 'upgrade-panel', label: 'Upgrade panel (empty: title bar on top, body below; the title, icon and button are added by the game, ⚙ shop.titleY / iconY / priceY place them)', size: 'about 760×884, any scale', draw: (c, w, h) => fitDraw(iconFallback('panel'))(c, w, h) },
+  { key: 'upgrade-button', label: 'Upgrade buy button (green, empty; the price is added by the game)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('button'))(c, w, h) },
+  { key: 'icon-sword', label: 'Upgrade icon: sword (Attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('sword'))(c, w, h) },
+  { key: 'icon-flame', label: 'Upgrade icon: flame (Auto speed, Auto attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('flame'))(c, w, h) },
+  { key: 'icon-timer', label: 'Upgrade badge: timer, put on the top right of the food (Food rate) and flame (Auto speed) icons', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('timer'))(c, w, h) },
   { key: 'coin', label: 'Coin spin: one horizontal strip of frames with transparent gaps between them (frame 1 = front, also used in the counter at the top)', size: 'any frame count and scale (front frame shown at ⚙ coin.size)', draw: (c, w, h) => fitDraw(coinFallback)(c, w, h) },
   { key: 'puff', label: 'Puff: sprite sheet of the cloud puff when a coin disappears (13 frames of 32×28, 4 per row, 30 fps)', size: '128×112', draw: (c, w, h) => fitDraw(puffFallback)(c, w, h) },
   { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
@@ -438,13 +488,40 @@ const popups = [];  // floating texts: "+1", "Perfect!"
 const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
 let idleT = 0;      // time since the last idle burn
+const levels = { att: 0, food: 0, autoTime: 0, autoAtt: 0 };   // upgrade levels bought
+let pressIdx = -1;  // which upgrade panel is pressed
 const hits = [];    // damage texts: "ATT" + value
 const coins = [];   // coins bouncing on screen: { x, y, vx, vy, a, age, rest }
 const puffs = [];   // cloud puffs: { x, y, age }
 let nextArrival = 0.6;
 let lastMouthScreen = null;
 
-const buttonPos = () => ({ x: W / 2, y: H * CONFIG.button.y, w: CONFIG.button.width, h: CONFIG.button.height });
+// The row of 4 upgrade panels at the bottom: its centre and size, and each panel's rectangle.
+const UPGRADES = ['att', 'food', 'autoTime', 'autoAtt'];
+const panelImg = () => assetImg('upgrade-panel') || iconFallback('panel');
+function buttonPos() {
+  const s = CONFIG.shop, img = panelImg(), h = s.width * img.height / img.width;
+  return { x: W / 2, y: H * s.y, w: s.width * 4 + s.gap * 3, h };
+}
+function panelRect(i) {
+  const s = CONFIG.shop, b = buttonPos();
+  return { x: b.x - b.w / 2 + i * (s.width + s.gap), y: b.y - b.h / 2, w: s.width, h: b.h };
+}
+// Upgrade effects and prices.
+const tapDamage = () => CONFIG.chewDamage + levels.att * CONFIG.upgrades.att.add;
+const autoDamage = () => CONFIG.idle.damage + levels.autoAtt * CONFIG.upgrades.autoAtt.add;
+const autoEvery = () => { const u = CONFIG.upgrades.autoTime; return CONFIG.idle.every > 0 ? Math.max(u.min, CONFIG.idle.every * u.mult ** levels.autoTime) : 0; };
+const foodMult = () => CONFIG.upgrades.food.mult ** levels.food;
+const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].growth ** levels[k]);
+function buy(i) {
+  const k = UPGRADES[i], p = price(k);
+  pressIdx = i; press = 1;
+  if (count < p) return false;
+  count -= p; levels[k]++;
+  const r = panelRect(i);
+  popup('UP!', r.x + r.w / 2, r.y - 6);
+  return true;
+}
 const rand = (a, b) => a + Math.random() * Math.max(0, b - a);
 
 // Food arrives on its own, from a random point on the left, right or top edge.
@@ -573,7 +650,7 @@ function endFury() {
   popup('BURP!', m.x, m.y - 90, true);
   if (bonus > 0) popup(`+${bonus}`, m.x, m.y - 60);
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs * 3);
-  nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay);
+  nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay) * foodMult();
 }
 
 function swallowPiece(m, label, kind) {
@@ -606,9 +683,10 @@ function chewTap() {
   // Normal chew on the oldest piece in the mouth.
   const p = pile[0];
   if (p) {
-    p.hp -= CONFIG.chewDamage;
+    const d = tapDamage();
+    p.hp -= d;
     p.blink = 0.12;
-    hit(CONFIG.chewDamage, m);
+    hit(d, m);
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m, undefined, p.kind);
@@ -643,12 +721,17 @@ canvas.addEventListener('pointerdown', (e) => {
     else lastCheatTap = now;
     return;
   }
-  const b = buttonPos();
-  if (Math.abs(x - b.x) <= b.w / 2 + 8 && Math.abs(y - b.y) <= b.h / 2 + 8) {
-    press = 1;
-    chewTap();
-    if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
+  // Upgrade panels at the bottom; a tap anywhere else chews.
+  for (let i = 0; i < 4; i++) {
+    const p = panelRect(i);
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
+      if (buy(i) && CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
+      return;
+    }
   }
+  if (y >= buttonPos().y - buttonPos().h / 2) return;            // between / below the panels: nothing
+  chewTap();
+  if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
 });
 
 // Pile physics, in screen units relative to the pile area: gravity, walls, pieces pushing
@@ -699,17 +782,17 @@ function updatePile(dt, m) {
 
 // Idle burn: the flame hurts the oldest piece in its mouth on its own. Never fills the Fury bar.
 function idleBurn(dt) {
-  const ic = CONFIG.idle;
-  if (!(ic.damage > 0) || !(ic.every > 0)) { idleT = 0; return; }
+  const dmg = autoDamage(), every = autoEvery();
+  if (!(dmg > 0) || !(every > 0)) { idleT = 0; return; }
   idleT += dt;
-  while (idleT >= ic.every) {
-    idleT -= ic.every;
+  while (idleT >= every) {
+    idleT -= every;
     const p = pile[0];
     if (!p) { idleT = 0; return; }                                // nothing to burn: wait for food
-    p.hp -= ic.damage;
+    p.hp -= dmg;
     p.blink = Math.max(p.blink || 0, 0.08);
     const m = mouthScreen();
-    hit(ic.damage, m);
+    hit(dmg, m);
     if (p.hp <= 0) {
       pile.shift();
       const v = gain(false, p.kind, false);
@@ -727,7 +810,7 @@ function updateFeeding(dt) {
   nextArrival -= dt;
   if (nextArrival <= 0) {
     throwLog();
-    nextArrival = furyOn ? Math.max(0.03, CONFIG.fury.foodDelay) : rand(CONFIG.food.minDelay, CONFIG.food.maxDelay);   // Fury: nonstop
+    nextArrival = furyOn ? Math.max(0.03, CONFIG.fury.foodDelay) : rand(CONFIG.food.minDelay, CONFIG.food.maxDelay) * foodMult();   // Fury: nonstop
   }
   // Fury: the bar drains as a timer; the look (size, heat, shake, tint) blends in and out.
   if (furyOn) { furyT -= dt; if (furyT <= 0) endFury(); }
@@ -818,57 +901,6 @@ function outlinedText(text, x, y, size, fill) {
   pixelText(text, x, y, size, fill, '#1a0b3d', Math.max(1, Math.round(size / 13)));
 }
 
-// The Chew button: a pixel-art 9-slice (assets/button.png, 25×27 art pixels, the RefUI button). Drawn at
-// CONFIG.button.pixel game units per art pixel; corners and edges keep their size, the middle stretches.
-// Fallback when the file is missing: the same button, drawn from this pixel map.
-const BTN_MAP = [
-  '   aaaaaaaaaaaaaaaaaaa   ',
-  '  abcccccccccccccccccba  ',
-  ' abcccccccccccccccccccba ',
-  'abccbbbbbbbbbbbbbbbbbccba',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'accbbbbbbbbbbbbbbbbbbbcca',
-  'dbccbbbbbbbbbbbbbbbbbccbd',
-  'debcccccccccccccccccccbed',
-  'deebcccccccccccccccccbeed',
-  ' deeeeeeeeeeeeeeeeeeeeed ',
-  '  deeeeeeeeeeeeeeeeeeed  ',
-  '   ddddddddddddddddddd   ',
-];
-const BTN_COL = { a: '#aa7959', b: '#e8cfa6', c: '#f3e5c2', d: '#90625d', e: '#c49a6c' };
-const buttonFallback = (() => {
-  const c = document.createElement('canvas'); c.width = 25; c.height = 27;
-  const g = c.getContext('2d');
-  BTN_MAP.forEach((row, y) => [...row].forEach((ch, x) => { if (BTN_COL[ch]) { g.fillStyle = BTN_COL[ch]; g.fillRect(x, y, 1, 1); } }));
-  return c;
-})();
-// 9-slice: draw img into (x, y, w, h); insets in source pixels, drawn at `px` units per source pixel.
-function drawNine(img, x, y, w, h, ins, px) {
-  const sw = img.width, sh = img.height;
-  const L = ins.left, T = ins.top, R = ins.right, B = ins.bottom;
-  const dl = L * px, dt = T * px, dr = R * px, db = B * px;
-  const sx = [0, L, sw - R, sw], dx = [x, x + dl, x + w - dr, x + w];
-  const sy = [0, T, sh - B, sh], dy = [y, y + dt, y + h - db, y + h];
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
-    const sW = sx[i + 1] - sx[i], sH = sy[j + 1] - sy[j], dW = dx[i + 1] - dx[i], dH = dy[j + 1] - dy[j];
-    if (sW > 0 && sH > 0 && dW > 0 && dH > 0) ctx.drawImage(img, sx[i], sy[j], sW, sH, Math.round(dx[i]), Math.round(dy[j]), Math.round(dx[i + 1]) - Math.round(dx[i]), Math.round(dy[j + 1]) - Math.round(dy[j]));
-  }
-}
 // Text in the pixel font with a hard 1-step outline (no soft stroke), like pixel UI text.
 function pixelText(text, x, y, size, fill, outline, step, weight = 400) {
   ctx.font = `${weight} ${size}px ${gameFont()}`;
@@ -877,17 +909,42 @@ function pixelText(text, x, y, size, fill, outline, step, weight = 400) {
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
 }
-function drawButton() {
-  const b = CONFIG.button, { x, y, w, h } = buttonPos();
-  const P = b.pixel, sink = Math.round(press * b.pressDepth) * P;   // pressed: the face drops onto its lip
+// The 4 upgrade panels: panel art, title, icon (with a timer or ATT badge), price with a coin in the green button.
+function drawShop() {
+  const s = CONFIG.shop, img = panelImg();
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  drawNine(assetImg('button') || buttonFallback, x - w / 2, y - h / 2 + sink, w, h - sink, b.slice, P);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const faceMid = y - h / 2 + sink + (h - sink - b.slice.bottom * P + b.slice.top * P) / 2;
-  pixelText('CHEW', x, faceMid, b.fontSize, '#fffaf0', '#000000', Math.max(2, Math.round(b.fontSize / 20)), b.fontWeight);
-  ctx.textBaseline = 'alphabetic';
+  UPGRADES.forEach((k, i) => {
+    const r = panelRect(i), sink = i === pressIdx ? Math.round(press * s.pressDepth) : 0, y = r.y;
+    const pr = price(k);
+    ctx.globalAlpha = count >= pr ? 1 : s.poorAlpha;
+    ctx.imageSmoothingEnabled = img.width > r.w * 1.5;
+    ctx.drawImage(img, r.x, y, r.w, r.h);
+    const cx = r.x + r.w / 2;
+    pixelText(CONFIG.upgrades[k].title, cx, y + r.h * s.titleY, s.titleSize, '#ffffff', '#4a2a1c', 1);
+    // icon
+    const is = r.w * s.iconSize, iy = y + r.h * s.iconY, bs = is * s.badgeSize;
+    const icon = (key) => { const im = assetImg(key) || iconFallback(key.replace('icon-', '')); const k2 = Math.min(is / im.width, is / im.height);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(im, cx - im.width * k2 / 2, iy - im.height * k2 / 2, im.width * k2, im.height * k2); };
+    const timer = () => { const im = assetImg('icon-timer') || iconFallback('timer'), k2 = bs / Math.max(im.width, im.height);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(im, cx + is / 2 - im.width * k2 * 0.7, iy - is / 2 - im.height * k2 * 0.25, im.width * k2, im.height * k2); };
+    if (k === 'att') icon('icon-sword');
+    else if (k === 'food') { const sk = stageKey(); drawFood(sk, cx, iy, is / 12 / Math.max(1, foodSize(sk) ** 0.5), 0); timer(); }
+    else { icon('icon-flame'); if (k === 'autoTime') timer(); else pixelText('ATT', cx + is / 2 - bs * 0.3, iy - is / 2 + bs * 0.25, Math.round(bs * 0.7), '#ffffff', '#000000', 1); }
+    // green button (sinks when tapped), then the price on it: coin + number
+    const bi = assetImg('upgrade-button') || iconFallback('button'), bw = r.w * s.buttonWidth, bh = bw * bi.height / bi.width;
+    const py = y + r.h * s.priceY + sink;
+    ctx.imageSmoothingEnabled = bi.width > bw * 1.5;
+    ctx.drawImage(bi, cx - bw / 2, py - bh / 2, bw, bh);
+    const ci = assetImg('coin') || coinFallback, txt = String(pr);
+    ctx.font = `400 ${s.priceSize}px ${gameFont()}`;
+    const tw = ctx.measureText(txt).width, cs = s.priceSize * 0.9, gap = 3, x0 = cx - (cs + gap + tw) / 2;
+    drawCoinFrame(ci, coinFrames(ci), 0, x0 + cs / 2, py, cs);
+    ctx.textAlign = 'left';
+    pixelText(txt, x0 + cs + gap, py, s.priceSize, '#ffffff', '#0c4110', 1);
+    ctx.textAlign = 'center';
+  });
   ctx.restore();
 }
 
@@ -969,8 +1026,8 @@ function frame() {
     ctx.globalAlpha = 1;
   }
   room.drawVignette(ctx, CONFIG.vignette);                                       // dark soft edge on top, to focus on the fire
+  drawShop();
   drawCoins();
-  drawButton();
   drawHits();
   drawHud();
 
