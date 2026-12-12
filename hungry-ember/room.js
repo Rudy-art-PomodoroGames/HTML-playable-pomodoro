@@ -420,15 +420,19 @@
     { const g = vignette.getContext('2d');
       const cx = W / 2, cy = H * 0.52;
       g.translate(cx, cy); g.scale(1, H / W * 0.85);               // an ellipse, taller than wide
-      const r = W * 0.78;
-      const gr = g.createRadialGradient(0, 0, r * 0.42, 0, 0, r);
-      gr.addColorStop(0, 'rgba(12,6,4,0)');
-      gr.addColorStop(0.45, 'rgba(12,6,4,0.28)');
-      gr.addColorStop(0.75, 'rgba(12,6,4,0.62)');
-      gr.addColorStop(1, 'rgba(8,4,3,0.88)');
+      const r = W * 0.5;                                            // reaches the screen sides: black there at full strength
+      const gr = g.createRadialGradient(0, 0, r * 0.45, 0, 0, r);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');                       // full strength: pure black at the edges
+      gr.addColorStop(0.4, 'rgba(0,0,0,0.25)');
+      gr.addColorStop(0.75, 'rgba(0,0,0,0.7)');
+      gr.addColorStop(1, 'rgba(0,0,0,1)');
       g.fillStyle = gr;
       g.fillRect(-r * 2, -r * 2, r * 4, r * 4); }
-    function drawVignette(ctx) { ctx.drawImage(vignette, 0, 0); }
+    // amount: 0 = no vignette, 1 = 100% black at the edges.
+    function drawVignette(ctx, amount = 1) {
+      if (amount <= 0) return;
+      ctx.save(); ctx.globalAlpha = Math.min(1, amount); ctx.drawImage(vignette, 0, 0); ctx.restore();
+    }
 
     return { draw, drawVignette, base, light: both, lightOf, PW, PH };
   }

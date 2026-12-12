@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 41;
+const BUILD = 42;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -58,6 +58,7 @@ const CONFIG = {
     maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
+  vignette: 0.6,                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
   foods: {
     match: { hp: 4, value: 1 },
@@ -105,6 +106,7 @@ const CONFIG = {
 const CONFIG_HELP = {
   'fire.width': 'Fire grid width, in fire pixels. Smaller = chunkier pixels and cheaper. Applies right away.',
   'fire.height': 'Fire grid height, in fire pixels. Applies right away.',
+  'vignette': 'Dark soft edge around the screen, drawn on top to pull the eye to the fire. 0 = none, 1 = 100% black at the edges. Applies right away.',
   'fire.pixelScale': 'How big one fire pixel is on screen. 6 = each fire pixel covers 6×6 game units.',
   'fire.resolution': 'Pixel density of the flame, same size on screen: 2 = twice as many smaller pixels (finer), 0.5 = big chunky pixels. Costs more CPU as it goes up (2 = about 4× the pixels).',
   'fire.fps': 'How many times per second the fire is recomputed. 12–20 looks right for pixel art and saves battery.',
@@ -253,7 +255,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
-    sliders: { stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
+    sliders: { vignette: [0, 1, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
     onRestart: () => { furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
@@ -775,7 +777,7 @@ function frame() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  room.drawVignette(ctx);                                       // dark soft edge on top, to focus on the fire
+  room.drawVignette(ctx, CONFIG.vignette);                                       // dark soft edge on top, to focus on the fire
   drawButton();
   drawHud();
 
