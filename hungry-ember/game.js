@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 58;
+const BUILD = 59;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -477,7 +477,10 @@ function insideOf(img, sx, sy) {
   const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
   const d = g.getImageData(0, 0, w, h), a = d.data, seen = new Uint8Array(w * h);
   const x0 = Math.floor(sx * w), y0 = Math.floor(sy * h), i0 = (y0 * w + x0) * 4, r0 = a[i0], g0 = a[i0 + 1], b0 = a[i0 + 2];
-  const like = (i) => a[i * 4 + 3] > 128 && Math.abs(a[i * 4] - r0) + Math.abs(a[i * 4 + 1] - g0) + Math.abs(a[i * 4 + 2] - b0) < 60;
+  // a see-through inside (transparent seed) floods the transparent pixels; else pixels of the seed's colour
+  const clear = a[i0 + 3] < 128;
+  const like = clear ? (i) => a[i * 4 + 3] < 128
+    : (i) => a[i * 4 + 3] > 128 && Math.abs(a[i * 4] - r0) + Math.abs(a[i * 4 + 1] - g0) + Math.abs(a[i * 4 + 2] - b0) < 60;
   const stack = [y0 * w + x0]; let top = h, bot = 0, left = w, right = 0;
   while (stack.length) {
     const i = stack.pop();
@@ -487,10 +490,19 @@ function insideOf(img, sx, sy) {
     if (y < top) top = y; if (y > bot) bot = y; if (x < left) left = x; if (x > right) right = x;
     if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1); if (y > 0) stack.push(i - w); if (y < h - 1) stack.push(i + w);
   }
-  const out = g.createImageData(w, h);
-  for (let i = 0; i < w * h; i++) if (seen[i]) { out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = out.data[i * 4 + 3] = 255; }
+  // fill each row between its first and last inside pixel, so glass shines inside are filled too
+  const out = g.createImageData(w, h), span = [];
+  for (let y = top; y <= bot; y++) {
+    let l = -1, r = -1;
+    for (let x = 0; x < w; x++) if (seen[y * w + x]) { if (l < 0) l = x; r = x; }
+    span[y] = l < 0 ? 0 : r - l + 1;
+    for (let x = l; l >= 0 && x <= r; x++) { const i = (y * w + x) * 4; out.data[i] = out.data[i + 1] = out.data[i + 2] = out.data[i + 3] = 255; }
+  }
+  // neck: going up from the bottom, the first row clearly narrower than the widest row (top of the bulb)
+  let widest = 0, neck = top;
+  for (let y = bot; y >= top; y--) { widest = Math.max(widest, span[y]); if (widest > 0 && span[y] < widest * 0.8) { neck = y + 1; break; } }
   const mask = document.createElement('canvas'); mask.width = w; mask.height = h; mask.getContext('2d').putImageData(out, 0, 0);
-  m = { mask, top, bot: bot + 1, left, right: right + 1 };
+  m = { mask, top, bot: bot + 1, left, right: right + 1, neck };
   maskCache.set(img, m);
   return m;
 }
@@ -1147,7 +1159,7 @@ function drawFuryBar() {
   ctx.imageSmoothingEnabled = img.width > w * 1.5;
   const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
   if (furyOn) { ctx.shadowColor = fc.barColor; ctx.shadowBlur = 6 + pulse * 10; }
-  const fy = k > 0 ? ins.bot - k * (ins.bot - ins.top) : ins.bot;
+  const fy = ins.neck - k * (ins.neck - ins.top);                // k = 0: only the bulb is full
   drawGauge(img, ins, x, y, w, h, fc.barColor, 0, fy, img.width, ins.bot);
   ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
