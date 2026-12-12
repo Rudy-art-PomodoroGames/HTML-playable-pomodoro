@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 60;
+const BUILD = 61;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -1167,7 +1167,7 @@ function drawFuryBar() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const ls = fc.textSize;
-  [...'FURY'].forEach((ch, i) => outlinedText(ch, fc.thermoX, y - (4 - i) * ls * 1.05, ls, fc.barColor));
+  outlinedText('FURY', fc.thermoX, y - ls * 0.9, ls, fc.barColor);
   ctx.restore();
 }
 
