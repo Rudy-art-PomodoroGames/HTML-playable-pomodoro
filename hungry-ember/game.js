@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 42;
+const BUILD = 43;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -98,7 +98,7 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  button: { radius: 57, y: 0.885 },
+  button: { radius: 57, y: 0.885, pixel: 4 },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -233,6 +233,7 @@ const CONFIG_HELP = {
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
   'button.radius': 'Size of the Chew button.',
   'button.y': 'Height of the Chew button: 0 = top of the screen, 1 = bottom.',
+  'button.pixel': 'Size of one pixel of the pixel-art Chew button, in game units. Bigger = chunkier pixels, same button size.',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -309,8 +310,10 @@ if (window.AssetPanel) {
     mount: canvas.parentElement,
     uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/hungry-ember/assets',
     images: ASSETS,
+    font: { family: 'GameFont', fallback: 'system-ui, sans-serif', files: ['PixelifySans.ttf'] },   // pixel font (OFL)
   });
 }
+const gameFont = () => (window.AssetPanel ? AssetPanel.fontStack : 'system-ui, sans-serif');
 const assetImg = (key) => (window.AssetPanel && AssetPanel.image(key)) || null;
 const foodImage = (k) => assetImg('food-' + k) || FOODS[k].strip;
 
@@ -644,59 +647,60 @@ function drawPile() {
 // ---- Drawing --------------------------------------------------------------------
 
 function outlinedText(text, x, y, size, fill) {
-  ctx.font = `800 ${size}px system-ui, sans-serif`;
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(3, size / 5);
-  ctx.strokeStyle = '#1a0b3d';
-  ctx.strokeText(text, x, y);
+  pixelText(text, x, y, size, fill, '#1a0b3d', Math.max(1, Math.round(size / 13)));
+}
+
+// Big round button in pixel art (flat colours, dark outline, a thicker lip under it that the
+// button sinks into when pressed), built once per press depth at CONFIG.button.pixel units per pixel.
+const BTN = { out: '#2b170c', ring: '#ffd54a', body: '#ffb43c', shade: '#e0541a', lip: '#e0541a', lipDark: '#5a2208', light: '#ffe7a6', shine: '#fffaf0' };
+const btnCache = new Map();
+function buttonSprite(R, lip) {                 // R = radius in pixels, lip = lip thickness below (pixels)
+  const key = R + ':' + lip;
+  if (btnCache.has(key)) return btnCache.get(key);
+  const L = 4, S = 2 * R + 5, c = document.createElement('canvas'); c.width = S; c.height = S + L;
+  const g = c.getContext('2d'), cx = R + 2, cy = R + 2;
+  const put = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+  const inside = (x, y, r, oy = 0) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy - oy) ** 2 <= r * r;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < S; x++) {
+    let col = null;
+    const dy = L - lip;                          // how far the button face sits down (pressed = lower)
+    if (inside(x, y, R + 1, L)) col = BTN.out;   // lip outline
+    if (inside(x, y, R, L)) col = BTN.lip;       // the lip under the face
+    if (inside(x, y, R + 1, dy)) col = BTN.out;  // face outline
+    if (inside(x, y, R, dy)) col = BTN.ring;     // gold ring
+    if (inside(x, y, R - 2, dy)) {
+      col = BTN.body;
+      if (!inside(x, y, R - 2, dy + 1.5)) col = BTN.light;          // light along the inside top
+    }
+    if (col) put(x, y, col);
+  }
+  // Little shine, top left.
+  const sx = Math.round(cx - R * 0.5), sy = Math.round(cy + (L - lip) - R * 0.55);
+  put(sx, sy, BTN.shine); put(sx + 1, sy, BTN.shine); put(sx, sy + 1, BTN.shine);
+  btnCache.set(key, c);
+  return c;
+}
+// Text in the pixel font with a hard 1-step outline (no soft stroke), like pixel UI text.
+function pixelText(text, x, y, size, fill, outline, step) {
+  ctx.font = `700 ${size}px ${gameFont()}`;
+  ctx.fillStyle = outline;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [-1, 2], [1, 2]]) ctx.fillText(text, x + dx * step, y + dy * step);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
 }
-
-// Big round button, chunky like a slot/spin button: dark outline, orange ring, glossy centre.
 function drawButton() {
   const { x, y, r } = buttonPos();
-  const sink = press * 4, sc = 1 - press * 0.05;
-  // Glow and shadow / base.
+  const P = CONFIG.button.pixel, R = Math.max(6, Math.round(r / P));
+  const lip = 4 - Math.round(press * 3);         // 4 pixels of lip up, 1 when fully pressed
+  const img = buttonSprite(R, lip);
+  const ox = Math.round(x - (R + 2) * P), oy = Math.round(y - (R + 2) * P);
   ctx.save();
-  ctx.shadowColor = 'rgba(255,160,50,0.85)'; ctx.shadowBlur = 26;
-  ctx.fillStyle = '#2b170c';
-  ctx.beginPath(); ctx.arc(x, y + 6, r + 4, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  ctx.save();
-  ctx.translate(x, y + sink);
-  ctx.scale(sc, sc);
-  ctx.fillStyle = '#2b170c';
-  ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.fill();
-  // Bright gold ring around the button.
-  ctx.save();
-  ctx.shadowColor = 'rgba(255,200,60,0.9)'; ctx.shadowBlur = 16;
-  ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
-  let g = ctx.createLinearGradient(0, -r, 0, r);
-  g.addColorStop(0, '#ffb43c'); g.addColorStop(1, '#e0541a');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-  g = ctx.createLinearGradient(0, -r * 0.78, 0, r * 0.78);
-  g.addColorStop(0, '#ffe7a6'); g.addColorStop(1, '#ffb04a');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(43,23,12,0.35)'; ctx.lineWidth = 2;
-  ctx.stroke();
-  // Gloss.
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.48, r * 0.42, r * 0.16, -0.25, 0, Math.PI * 2); ctx.fill();
-  // The word CHEW.
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, ox, oy, img.width * P, img.height * P);
+  // The word CHEW, on the face (moves down with it).
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `900 ${Math.round(r * 0.46)}px system-ui, sans-serif`;
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(4, r * 0.12);
-  ctx.strokeStyle = '#5a2208';
-  ctx.strokeText('CHEW', 0, r * 0.05);
-  ctx.fillStyle = '#fffaf0';
-  ctx.fillText('CHEW', 0, r * 0.05);
+  pixelText('CHEW', x, y + (4 - lip) * P - P, Math.round(r * 0.42), BTN.shine, BTN.lipDark, Math.max(2, Math.round(P * 0.6)));
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
@@ -786,7 +790,7 @@ function frame() {
     document.documentElement.style.setProperty('--cheat', String(lastCheatSize / W));
   }
   if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // bottom left
-    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.font = `600 11px ${gameFont()}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7fe8ff';
     ctx.fillText(`fire ${fire.renderMs.toFixed(2)} ms`, 10, H - 44);
@@ -795,7 +799,7 @@ function frame() {
     ctx.fillText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 10, H - 14);
   }
   ctx.globalAlpha = 0.4;
-  ctx.font = '11px system-ui, sans-serif';
+  ctx.font = `11px ${gameFont()}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#b9a6ff';
   ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
