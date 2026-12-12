@@ -215,5 +215,5 @@
     return out;
   }
 
-  window.EmberFoods = { ORDER, NAMES, build };
+  window.EmberFoods = { ORDER, NAMES, build, strip };
 })();

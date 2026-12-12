@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 63;
+const BUILD = 64;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -103,11 +103,11 @@ const CONFIG = {
     burpScale: 0.3,         // end burp: how much the flame pops up
     barColor: '#ffd23f',
     liquidColor: '#e8322a',
-    thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 0.5, textSize: 13,   // the vertical thermometer on the left
+    thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 1, textSize: 13,   // the vertical thermometer on the left
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
     need: [100, 150, 200, 250, 300, 400, 500],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
-    y: 76, width: 200, barHeight: 18, badge: 38, icon: 1.5, fillColor: '#ffd23f', greyAlpha: 1,
+    y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
@@ -319,7 +319,7 @@ const CONFIG_HELP = {
   'milestones.width': 'Milestone bar: width (from the 1st to the 3rd badge centre).',
   'milestones.barHeight': 'Milestone bar: height of the bar.',
   'milestones.badge': 'Milestone bar: size of the round badges.',
-  'milestones.icon': 'Milestone bar: size of the food in the badges (one game pixel of the food art).',
+  'milestones.icon': 'Milestone bar: size of the food in its badge (1 = as wide or tall as the badge).',
   'milestones.fillColor': 'Milestone bar: colour of the progress fill.',
   'milestones.greyAlpha': 'Milestone bar: opacity of the passed (greyed out) milestones.',
   'info.width': 'Upgrade info popup: width.',
@@ -366,6 +366,8 @@ const fire = EmberFire.create(CONFIG.fire);
 // ---- Foods (the 8 stages of level 1) and the room, built pixel by pixel; replaceable in 🎨 ----
 
 const FOODS = EmberFoods.build();           // key -> { name, sprite, strip (4 frames), w, h }
+// The new art is bolder: the match and the pencil are drawn a bit wider than the old pixel-built ones.
+for (const [k, w] of Object.entries({ match: 38, pencil: 46, spoon: 46 })) FOODS[k].w = w;
 const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
 const LOG_GW = FOODS.log.w / FOOD_RES;      // the log's width in game pixels (14): reference size
@@ -549,8 +551,8 @@ const fitDraw = (img) => (c, w, h) => {
   c.drawImage(img, (w - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc);
 };
 const ASSETS = [
-  ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
-    size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
+  ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (one picture, transparent; the game cuts the bites)`,
+    size: `any scale (shown ${FOODS[k].w / FOOD_RES} game pixels wide)`, draw: fitDraw(FOODS[k].sprite) })),
   { key: 'upgrade-panel', label: 'Upgrade panel (empty: title bar on top, body below; the title, icon and button are added by the game, ⚙ shop.titleY / iconY / priceY place them)', size: 'about 760×884, any scale', draw: (c, w, h) => fitDraw(iconFallback('panel'))(c, w, h) },
   { key: 'upgrade-button', label: 'Upgrade buy button (green, empty; the price is added by the game)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('button'))(c, w, h) },
   { key: 'fury-thermo', label: 'Fury thermometer (empty: the dark inside is found by the game and filled from the bulb up)', size: 'tall, any scale', draw: (c, w, h) => fitDraw(iconFallback('thermo'))(c, w, h) },
@@ -577,7 +579,16 @@ if (window.AssetPanel) {
 }
 const gameFont = () => (window.AssetPanel ? AssetPanel.fontStack : 'system-ui, sans-serif');
 const assetImg = (key) => (window.AssetPanel && AssetPanel.image(key)) || null;
-const foodImage = (k) => assetImg('food-' + k) || FOODS[k].strip;
+// A food's art (the Layer image in assets/food-<key>.png, one picture) becomes a strip of 4 frames
+// (normal, bitten 1, 2, 3); the bites are cut by the game. Without the image: the pixel-built food.
+const foodStrips = new WeakMap();
+function foodImage(k) {
+  const img = assetImg('food-' + k);
+  if (!img) return FOODS[k].strip;
+  let st = foodStrips.get(img);
+  if (!st) foodStrips.set(img, st = EmberFoods.strip(img));
+  return st;
+}
 
 // Draw one food frame centred at (x, y). `px` = size of one game pixel, `scale` shrinks it (pile),
 // `frame` 0..3 = bite stage, `white` = hit flash. Each food keeps its own size (match small, chair big).
@@ -593,7 +604,7 @@ function drawFood(k, x, y, px, rot, frame = 0, scale = 1, white = false) {
   ctx.restore();
 }
 // Size of a food compared to the log (for colliders), from its biggest side.
-const foodSize = (k) => Math.max(FOODS[k].w, FOODS[k].h) / FOODS.log.w;
+const foodSize = (k) => { const img = foodImage(k), h = FOODS[k].w * img.height / (img.width / FOOD_FRAMES); return Math.max(FOODS[k].w, h) / FOODS.log.w; };
 
 // ---- Haptics -------------------------------------------------------------------
 // Android: navigator.vibrate. iPhone (any browser, they all use Safari's engine): there is
@@ -1191,8 +1202,8 @@ function drawMilestones() {
     ctx.globalAlpha = passed ? ms.greyAlpha : 1;
     ctx.imageSmoothingEnabled = badge.width > r * 1.5;
     ctx.drawImage(passed ? greyOf(badge) : badge, bx - r / 2, y - r / 2, r, r);
-    const k = stageKey(n), fimg = foodImage(k), fpx = ms.icon * Math.min(1.6, 1 / foodSize(k) ** 0.5);
-    const fw = fimg.width / FOOD_FRAMES, lw = (FOODS[k].w / FOOD_RES) * fpx, lh = (fimg.height / fw) * lw;
+    const k = stageKey(n), fimg = foodImage(k), fw = fimg.width / FOOD_FRAMES;
+    const fit = r * ms.icon / Math.max(fw, fimg.height), lw = fw * fit, lh = fimg.height * fit;   // the food fits the badge
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(passed ? greyOf(fimg) : fimg, 0, 0, fw, fimg.height, bx - lw / 2, y - lh / 2, lw, lh);
   }
