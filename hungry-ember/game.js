@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 64;
+const BUILD = 65;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -59,6 +59,7 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
+  uiAngle: { match: -45, paper: 0, pencil: -45, spoon: -45, book: 0, log: -45, box: 0, chair: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
   hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
@@ -241,6 +242,7 @@ const CONFIG_HELP = {
   'hudFood.x': 'Top right food: left edge of the food icon.',
   'hudFood.y': 'Top right food: height of the icon and text.',
   'hudFood.size': 'Top right food: icon size (one game pixel of the food art).',
+  ...Object.fromEntries(EmberFoods.ORDER.map((k) => [`uiAngle.${k}`, `Tilt of the ${k} in the UI (milestone badges, top right, Food rate icon), in degrees. -45 = rising to the right, 0 = as drawn. The food in play is not affected.`])),
   'hudFood.hpSize': 'Top right food: size of the HP number (the food\'s full HP).',
   'hudFood.unitSize': 'Top right food: size of the word HP after the number.',
   'hudFood.unitColor': 'Top right food: colour of the word HP.',
@@ -592,6 +594,7 @@ function foodImage(k) {
 
 // Draw one food frame centred at (x, y). `px` = size of one game pixel, `scale` shrinks it (pile),
 // `frame` 0..3 = bite stage, `white` = hit flash. Each food keeps its own size (match small, chair big).
+const uiRot = (k) => ((CONFIG.uiAngle && CONFIG.uiAngle[k]) || 0) * Math.PI / 180;   // a food's tilt in the UI
 function drawFood(k, x, y, px, rot, frame = 0, scale = 1, white = false) {
   const img = foodImage(k);
   const fw = img.width / FOOD_FRAMES, fh = img.height;
@@ -1105,7 +1108,7 @@ function drawShop() {
     const timer = () => { const im = assetImg('icon-timer') || iconFallback('timer'), k2 = bs / Math.max(im.width, im.height);
       ctx.imageSmoothingEnabled = true; ctx.drawImage(im, cx + is / 2 - im.width * k2 * 0.7, iy - is / 2 - im.height * k2 * 0.25, im.width * k2, im.height * k2); };
     if (k === 'att') icon('icon-sword');
-    else if (k === 'food') { const sk = stageKey(); drawFood(sk, cx, iy, is / 12 / Math.max(1, foodSize(sk) ** 0.5), 0); timer(); }
+    else if (k === 'food') { const sk = stageKey(); drawFood(sk, cx, iy, is / 12 / Math.max(1, foodSize(sk) ** 0.5), uiRot(sk)); timer(); }
     else { icon('icon-flame'); if (k === 'autoTime') timer(); else pixelText('ATT', cx + is / 2 - bs * 0.3, iy - is / 2 + bs * 0.25, Math.round(bs * 0.7), '#ffffff', CONFIG.textOutline, 1); }
     // "now > next": smaller than the price, the next value bigger and coloured
     const [now, nxt] = upgradeValues(k), vy = y + r.h * s.valueY, arrow = ' > ';
@@ -1144,7 +1147,7 @@ function drawHud() {
   drawMilestones();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
   const hf = CONFIG.hudFood, kind = stageKey(), fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
-  drawFood(kind, hf.x + 12, hf.y, fpx, 0);
+  drawFood(kind, hf.x + 12, hf.y, fpx, uiRot(kind));
   ctx.textAlign = 'left';
   const hpTxt = String(CONFIG.foods[kind].hp);
   outlinedText(hpTxt, hf.x + 28, hf.y + 1, hf.hpSize, '#ffffff');
@@ -1203,9 +1206,12 @@ function drawMilestones() {
     ctx.imageSmoothingEnabled = badge.width > r * 1.5;
     ctx.drawImage(passed ? greyOf(badge) : badge, bx - r / 2, y - r / 2, r, r);
     const k = stageKey(n), fimg = foodImage(k), fw = fimg.width / FOOD_FRAMES;
-    const fit = r * ms.icon / Math.max(fw, fimg.height), lw = fw * fit, lh = fimg.height * fit;   // the food fits the badge
+    const a = uiRot(k), c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+    const fit = r * ms.icon / Math.max(fw * c + fimg.height * sn, fw * sn + fimg.height * c), lw = fw * fit, lh = fimg.height * fit;   // the (tilted) food fits the badge
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(passed ? greyOf(fimg) : fimg, 0, 0, fw, fimg.height, bx - lw / 2, y - lh / 2, lw, lh);
+    ctx.save(); ctx.translate(bx, y); ctx.rotate(a);
+    ctx.drawImage(passed ? greyOf(fimg) : fimg, 0, 0, fw, fimg.height, -lw / 2, -lh / 2, lw, lh);
+    ctx.restore();
   }
   ctx.restore();
 }
