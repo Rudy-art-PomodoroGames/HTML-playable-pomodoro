@@ -12,6 +12,7 @@
 (function () {
   const PW = 90, PH = 140;                     // room pixels
   const FX = 45, FY = 84;                      // light centre: the fire, in room pixels
+  const LIGHT = 0.9;                           // strength of the firelight on the room (was 0.75, +20%)
 
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const hsh = (x, y, s = 0) => { let n = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -318,8 +319,8 @@
     const px = paintRoom();
     const base = toCanvas(px, (c) => c && rgb(c));
     // Near light (the bright bands close to the fire) and far light, flickering separately.
-    const near = toCanvas(px, (c, x, y) => { const b = band(x, y); return c && b >= 0.7 ? lit(rgb(c), b * 0.75) : null; });
-    const far = toCanvas(px, (c, x, y) => { const b = band(x, y); return c && b < 0.7 ? lit(rgb(c), b * 0.75) : null; });
+    const near = toCanvas(px, (c, x, y) => { const b = band(x, y); return c && b >= 0.7 ? lit(rgb(c), b * LIGHT) : null; });
+    const far = toCanvas(px, (c, x, y) => { const b = band(x, y); return c && b < 0.7 ? lit(rgb(c), b * LIGHT) : null; });
     const both = document.createElement('canvas'); both.width = PW; both.height = PH;
     { const g = both.getContext('2d'); g.drawImage(near, 0, 0); g.drawImage(far, 0, 0); }
     // The same two lights for any room image (the repo's room.png or one replaced in 🎨): built once
@@ -340,7 +341,7 @@
           if (d[i + 3] < 128) continue;
           const b = band(Math.floor(x * PW / w), Math.floor(y * PH / h));
           if ((b >= 0.7) !== wantNear) continue;
-          const v = lit([d[i], d[i + 1], d[i + 2]], b * 0.75);
+          const v = lit([d[i], d[i + 1], d[i + 2]], b * LIGHT);
           out.data[i] = v[0]; out.data[i + 1] = v[1]; out.data[i + 2] = v[2]; out.data[i + 3] = 255;
         }
         g.putImageData(out, 0, 0);
