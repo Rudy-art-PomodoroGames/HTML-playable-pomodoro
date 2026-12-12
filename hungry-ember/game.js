@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 43;
+const BUILD = 44;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -71,6 +71,7 @@ const CONFIG = {
     chair: { hp: 2200, value: 600 },
   },
   chewDamage: 3,
+  idle: { damage: 1, every: 1 },     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
   throw: {
@@ -179,6 +180,8 @@ const CONFIG_HELP = {
   'food.maxPuff': 'The fullest the flame can get, however much it holds.',
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
   chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
+  'idle.damage': 'Idle burn: HP the flame takes off the oldest piece in its mouth on its own, without tapping. 0 = off. Pieces finished this way do not fill the Fury bar.',
+  'idle.every': 'Idle burn: seconds between two idle hits (1 = once a second). Lower = faster.',
   'perfectRing.color': 'Colour of the glowing ring that pops around the flame on a Perfect.',
   'perfectRing.time': 'How long the Perfect ring lasts, in seconds.',
   'perfectRing.startSize': 'Perfect ring size when it appears, compared to the flame width.',
@@ -366,6 +369,7 @@ const pile = [];    // food in the mouth, oldest first: { x, y, vx, vy, rot, vr,
 const popups = [];  // floating texts: "+1", "Perfect!"
 const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
+let idleT = 0;      // time since the last idle burn
 let nextArrival = 0.6;
 let lastMouthScreen = null;
 
@@ -400,12 +404,12 @@ function popup(text, x, y, big) {
   popups.push({ text, x, y, age: 0, big: !!big });
 }
 
-// Adds a swallowed piece's value (× during Fury) and fills the Fury bar. Returns the value.
-function gain(perfect, kind) {
+// Adds a swallowed piece's value (× during Fury) and fills the Fury bar (not for idle burns). Returns the value.
+function gain(perfect, kind, fills = true) {
   const v = CONFIG.foods[kind].value * (furyOn ? CONFIG.fury.valueMult : 1);
   count += v;
   if (furyOn) furyEaten += v;
-  else {
+  else if (fills) {
     furyMeter = Math.min(100, furyMeter + (perfect ? CONFIG.fury.perPerfect : CONFIG.fury.perSwallow));
     if (furyMeter >= 100) startFury();
   }
@@ -553,8 +557,30 @@ function updatePile(dt, m) {
   }
 }
 
+// Idle burn: the flame hurts the oldest piece in its mouth on its own. Never fills the Fury bar.
+function idleBurn(dt) {
+  const ic = CONFIG.idle;
+  if (!(ic.damage > 0) || !(ic.every > 0)) { idleT = 0; return; }
+  idleT += dt;
+  while (idleT >= ic.every) {
+    idleT -= ic.every;
+    const p = pile[0];
+    if (!p) { idleT = 0; return; }                                // nothing to burn: wait for food
+    p.hp -= ic.damage;
+    p.blink = Math.max(p.blink || 0, 0.08);
+    if (p.hp <= 0) {
+      pile.shift();
+      const m = mouthScreen();
+      const v = gain(false, p.kind, false);
+      popup(`+${v}`, m.x, m.y - 55);
+      fire.swallow();
+    }
+  }
+}
+
 function updateFeeding(dt) {
   press = Math.max(0, press - dt * 6);
+  idleBurn(dt);
   // Arrivals: on their own, at random intervals. Tapping never spawns food.
   nextArrival -= dt;
   if (nextArrival <= 0) {
