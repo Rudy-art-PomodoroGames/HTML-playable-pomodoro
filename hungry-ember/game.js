@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 61;
+const BUILD = 62;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -65,13 +65,13 @@ const CONFIG = {
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
   foods: {
     match: { hp: 4, value: 1 },
-    paper: { hp: 10, value: 3 },
-    pencil: { hp: 25, value: 6 },
-    spoon: { hp: 60, value: 15 },
-    book: { hp: 150, value: 40 },
-    log: { hp: 375, value: 100 },
-    box: { hp: 900, value: 250 },
-    chair: { hp: 2200, value: 600 },
+    paper: { hp: 6, value: 3 },
+    pencil: { hp: 9, value: 6 },
+    spoon: { hp: 14, value: 15 },
+    book: { hp: 20, value: 40 },
+    log: { hp: 30, value: 100 },
+    box: { hp: 45, value: 250 },
+    chair: { hp: 70, value: 600 },
   },
   chewDamage: 1,
   idle: { damage: 1, every: 1 },
@@ -106,7 +106,7 @@ const CONFIG = {
     thermoX: 330, thermoY: 0.44, thermoHeight: 130, textSize: 13,   // the vertical thermometer on the right
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
-    need: [10, 15, 20, 25, 30, 40, 50],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
+    need: [100, 150, 200, 250, 300, 400, 500],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
     y: 76, width: 200, barHeight: 18, badge: 38, icon: 1.5, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
