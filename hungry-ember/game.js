@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 46;
+const BUILD = 47;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -73,8 +73,8 @@ const CONFIG = {
   chewDamage: 3,
   idle: { damage: 1, every: 1 },
   att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
-  coin: { size: 24, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 20 },   // coin popping out of the mouth when a food is eaten
-  puff: { scale: 1.5 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
+  coin: { size: 48, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 20 },   // coin popping out of the mouth when a food is eaten
+  puff: { scale: 3 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
   throw: {
@@ -200,7 +200,7 @@ const CONFIG_HELP = {
   'coin.life': 'Coin: seconds before it disappears in a puff.',
   'coin.max': 'Coin: most coins on screen at once; the oldest puffs away early.',
   'coin.floorGap': 'Coin: the floor is this many pixels above the top of the Chew button. The sides of the screen are walls.',
-  'puff.scale': 'Puff: size of the cloud puff when a coin disappears (1 = 32×28 art pixels).',
+  'puff.scale': 'Puff: size of the cloud puff when a coin disappears (1 = 32×28 art pixels). The +coins text pops up there too.',
   'idle.every': 'Idle burn: seconds between two idle hits (1 = once a second). Lower = faster.',
   'perfectRing.color': 'Colour of the glowing ring that pops around the flame on a Perfect.',
   'perfectRing.time': 'How long the Perfect ring lasts, in seconds.',
@@ -453,11 +453,16 @@ function hit(v, m) {
   hits.push({ v, x: m.x + (Math.random() * 2 - 1) * a.spread, y: m.y - 30, age: 0 });
 }
 // A coin spat out of the mouth, bouncing on the screen sides and on a floor above the button.
-function spawnCoin(m) {
+function spawnCoin(m, v) {
   const c = CONFIG.coin;
-  while (coins.length >= Math.max(1, c.max)) { const o = coins.shift(); puffs.push({ x: o.x, y: o.y, age: 0 }); }
+  while (coins.length >= Math.max(1, c.max)) coinPuff(coins.shift());
   const ang = -Math.PI / 2 + (Math.random() * 2 - 1) * c.spread, sp = c.speed * rand(0.8, 1.15);
-  coins.push({ x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: Math.random() * 6, age: 0, rest: false });
+  coins.push({ v, x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: Math.random() * 6, age: 0, rest: false });
+}
+// A coin vanishes: a cloud puff, and its "+value" pops up right there.
+function coinPuff(k) {
+  puffs.push({ x: k.x, y: k.y, age: 0 });
+  popup(`+${k.v}`, k.x, k.y - 10);
 }
 function updateCoins(dt) {
   const c = CONFIG.coin, r = c.size / 2, b = buttonPos();
@@ -465,7 +470,7 @@ function updateCoins(dt) {
   for (let i = coins.length - 1; i >= 0; i--) {
     const k = coins[i];
     k.age += dt;
-    if (k.age >= c.life) { coins.splice(i, 1); puffs.push({ x: k.x, y: k.y, age: 0 }); continue; }
+    if (k.age >= c.life) { coins.splice(i, 1); coinPuff(k); continue; }
     if (k.rest) continue;
     k.vy += c.gravity * dt;
     k.x += k.vx * dt; k.y += k.vy * dt;
@@ -483,7 +488,7 @@ function updateCoins(dt) {
 function drawCoins() {
   const c = CONFIG.coin, img = assetImg('coin') || coinFallback, w = c.size, h = w * img.height / img.width;
   ctx.save();
-  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingEnabled = false;
   for (const k of coins) {
     const sx = Math.max(0.15, Math.abs(Math.cos(k.a)));          // spinning: squash on x
     ctx.drawImage(img, k.x - (w * sx) / 2, k.y - h / 2, w * sx, h);
@@ -547,8 +552,7 @@ function endFury() {
 function swallowPiece(m, label, kind) {
   const v = gain(label === 'Perfect!', kind);
   if (label) popup(label, m.x, m.y - 70, true);
-  popup(`+${v}`, m.x, m.y - (label ? 40 : 55));
-  spawnCoin(m);
+  spawnCoin(m, v);
   fire.swallow();
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
 }
@@ -581,7 +585,7 @@ function chewTap() {
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m, undefined, p.kind);
-      else { const v = gain(false, p.kind); popup(`+${v}`, m.x + 30, m.y - 40); spawnCoin(m); }
+      else spawnCoin(m, gain(false, p.kind));
     }
   }
 }
@@ -682,8 +686,7 @@ function idleBurn(dt) {
     if (p.hp <= 0) {
       pile.shift();
       const v = gain(false, p.kind, false);
-      popup(`+${v}`, m.x, m.y - 55);
-      spawnCoin(m);
+      spawnCoin(m, v);
       fire.swallow();
     }
   }
