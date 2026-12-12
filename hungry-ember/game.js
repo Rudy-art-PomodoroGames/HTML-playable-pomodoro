@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 57;
+const BUILD = 58;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -102,15 +102,20 @@ const CONFIG = {
     burpOpen: 3,            // end burp: how wide the mouth opens
     burpScale: 0.3,         // end burp: how much the flame pops up
     barColor: '#ffd23f',
-    barWidth: 170, barHeight: 12, barY: 66,
+    thermoX: 330, thermoY: 0.44, thermoHeight: 130, textSize: 13,   // the vertical thermometer on the right
   },
+  milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
+    need: [10, 15, 20, 25, 30, 40, 50],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
+    y: 76, width: 200, barHeight: 18, badge: 38, icon: 1.5, fillColor: '#ffd23f', greyAlpha: 1,
+  },
+  info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
+  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
-    att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1 },          // damage per tap × mult per level
-    food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9 },      // time between food arrivals × mult
-    autoTime: { title: 'AUTO SPEED', base: 25, growth: 1.8, mult: 0.85, min: 0.1 },   // seconds between auto hits × mult
-    autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1 },    // damage per auto hit × mult per level
+    att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
+    food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9, info: 'Food is thrown to the fire on its own. Each level makes it come {pct}% faster.' },      // time between food arrivals × mult
+    autoTime: { title: 'AUTO SPEED', base: 25, growth: 1.8, mult: 0.85, min: 0.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes it chew {pct}% faster.' },   // seconds between auto hits × mult
+    autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes its chewing {pct}% stronger.' },    // damage per auto hit × mult per level
   },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
@@ -176,7 +181,7 @@ const CONFIG_HELP = {
   'fire.seed': 'Changes the flame pattern without changing its style.',
   'food.minDelay': 'Shortest time between two food arrivals, in seconds. Food arrives on its own; tapping doesn\'t spawn it.',
   'food.maxDelay': 'Longest time between two food arrivals, in seconds. Each arrival picks a time in between.',
-  stage: 'Which food arrives now: 1 match, 2 paper ball, 3 pencil, 4 wooden spoon, 5 book, 6 log, 7 cardboard box, 8 wooden chair. For reviewing the stages until the meta decides it. Applies to the next arrival.',
+  stage: 'Starting food: 1 match, 2 paper ball, 3 pencil, 4 wooden spoon, 5 book, 6 log, 7 cardboard box, 8 wooden chair. The milestones then move it up as you eat. Moving it jumps there now.',
   ...Object.fromEntries(['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'].flatMap((k) => [
     [`foods.${k}.hp`, `HP of the ${k}: each tap removes Chew Damage from the oldest piece in the mouth. Applies to the next arrival.`],
     [`foods.${k}.value`, `Added to the counter when a ${k} is swallowed (or eaten with a Perfect).`],
@@ -202,6 +207,7 @@ const CONFIG_HELP = {
   'shop.iconY': 'Where the icon sits, from the top of the panel (0) to the bottom (1).',
   'shop.iconSize': 'Icon size, as a share of the panel width.',
   'shop.badgeSize': 'Size of the small timer / ATT badge on the top right of the icon, as a share of the icon.',
+  'shop.titleTap': 'Tapping the top of a panel down to this point (0 = top, 1 = bottom) opens the upgrade\'s info popup instead of buying.',
   'shop.valueY': 'Where the "now > next" values sit, from the top of the panel (0) to the bottom (1).',
   'shop.valueSize': 'Size of the current value (left of the arrow), white.',
   'shop.nextSize': 'Size of the value after the upgrade (right of the arrow).',
@@ -210,19 +216,23 @@ const CONFIG_HELP = {
   'shop.buttonWidth': 'Width of the green button, as a share of the panel width. Its height follows the button art.',
   'shop.pressDepth': 'How far the green button sinks when tapped.',
   'shop.poorAlpha': 'Opacity of a panel you can\'t afford yet (1 = no change).',
+  'upgrades.att.info': 'Text of the popup explaining this upgrade (tap the panel title). {pct} is replaced by the % of one level.',
   'upgrades.att.title': 'Attack upgrade: title on the panel.',
   'upgrades.att.base': 'Attack upgrade: price of the first level, in coins.',
   'upgrades.att.growth': 'Attack upgrade: price × this at each level.',
   'upgrades.att.mult': 'Attack upgrade: tap damage × this per level (1.1 = +10% each level, starting from chewDamage).',
+  'upgrades.food.info': 'Text of the popup explaining this upgrade (tap the panel title). {pct} is replaced by the % of one level.',
   'upgrades.food.title': 'Food rate upgrade: title on the panel.',
   'upgrades.food.base': 'Food rate upgrade: price of the first level, in coins.',
   'upgrades.food.growth': 'Food rate upgrade: price × this at each level.',
   'upgrades.food.mult': 'Food rate upgrade: time between two food arrivals × this per level (0.9 = 10% faster each level).',
+  'upgrades.autoTime.info': 'Text of the popup explaining this upgrade (tap the panel title). {pct} is replaced by the % of one level.',
   'upgrades.autoTime.title': 'Auto speed upgrade: title on the panel.',
   'upgrades.autoTime.base': 'Auto speed upgrade: price of the first level, in coins.',
   'upgrades.autoTime.growth': 'Auto speed upgrade: price × this at each level.',
   'upgrades.autoTime.mult': 'Auto speed upgrade: seconds between two auto hits × this per level.',
   'upgrades.autoTime.min': 'Auto speed upgrade: the auto hits never come faster than this (seconds).',
+  'upgrades.autoAtt.info': 'Text of the popup explaining this upgrade (tap the panel title). {pct} is replaced by the % of one level.',
   'upgrades.autoAtt.title': 'Auto attack upgrade: title on the panel.',
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
@@ -296,10 +306,24 @@ const CONFIG_HELP = {
   'fury.blendTime': 'Seconds for the Fury look (size, shake, tint) to blend in and out.',
   'fury.burpOpen': 'End of Fury burp: how wide the mouth opens (1 = as wide as a chomp).',
   'fury.burpScale': 'End of Fury burp: how much the flame pops up for a moment (0.3 = 30%).',
-  'fury.barColor': 'Colour of the Fury bar.',
-  'fury.barWidth': 'Width of the Fury bar, in game units.',
-  'fury.barHeight': 'Height of the Fury bar, in game units.',
-  'fury.barY': 'Height of the Fury bar on the screen, in game units from the top (the word FURY sits just above).',
+  'fury.barColor': 'Colour of the Fury thermometer fill and of the word FURY.',
+  'fury.thermoX': 'Fury thermometer: horizontal position of its centre (the screen is 360 wide).',
+  'fury.thermoY': 'Fury thermometer: vertical position of its centre (0 = top, 1 = bottom).',
+  'fury.thermoHeight': 'Fury thermometer: height, in game units (FURY is written vertically above it).',
+  'fury.textSize': 'Fury thermometer: size of the letters of FURY.',
+  'milestones.need': 'Foods to eat to reach each next food: the 1st number takes you from match to paper ball, the 2nd from paper ball to pencil, and so on (7 numbers).',
+  'milestones.y': 'Milestone bar: height on the screen, in game units from the top.',
+  'milestones.width': 'Milestone bar: width (from the 1st to the 3rd badge centre).',
+  'milestones.barHeight': 'Milestone bar: height of the bar.',
+  'milestones.badge': 'Milestone bar: size of the round badges.',
+  'milestones.icon': 'Milestone bar: size of the food in the badges (one game pixel of the food art).',
+  'milestones.fillColor': 'Milestone bar: colour of the progress fill.',
+  'milestones.greyAlpha': 'Milestone bar: opacity of the passed (greyed out) milestones.',
+  'info.width': 'Upgrade info popup: width.',
+  'info.titleSize': 'Upgrade info popup: title size.',
+  'info.textSize': 'Upgrade info popup: text size.',
+  'info.lineGap': 'Upgrade info popup: extra space between lines.',
+  'info.dim': 'Upgrade info popup: how dark the screen gets behind it.',
   'haptics.on': 'Phone haptics (vibration ticks). Android: real vibration. iPhone (Safari or Chrome): a small system tick, which Apple only allows during a tap. Usually not available inside ad networks.',
   'haptics.onTap': 'Tick when tapping the CHEW button. Works on Android.',
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
@@ -330,7 +354,7 @@ if (window.SettingsPanel) {
     sliders: { vignette: [0, 1, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    onRestart: () => { stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -343,8 +367,9 @@ const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
 const LOG_GW = FOODS.log.w / FOOD_RES;      // the log's width in game pixels (14): reference size
 const room = EmberRoom.create(W, H);
-// The food arriving now: CONFIG.stage 1..8.
-const stageKey = () => EmberFoods.ORDER[Math.max(1, Math.min(8, Math.round(CONFIG.stage))) - 1];
+// The food arriving now: 1..8, starts at CONFIG.stage and moves up with the milestones.
+let stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))), stageEaten = 0, cfgStage = CONFIG.stage;
+const stageKey = (n = stage) => EmberFoods.ORDER[Math.max(1, Math.min(8, Math.round(n))) - 1];
 
 // White silhouettes of a food strip, for the hit flash. Cached per image.
 const whiteCache = new WeakMap();
@@ -403,6 +428,21 @@ function iconFallback(k) {
     g.fillStyle = '#4a2a1c'; g.fillRect(0, 0, 76, 88);
     g.fillStyle = '#dcae88'; g.fillRect(2, 2, 72, 84);
     g.fillStyle = '#f3e4cb'; g.fillRect(2, 21, 72, 64);
+  } else if (k === 'thermo') {
+    c.width = 12; c.height = 36;
+    g.fillStyle = '#e8cfa6'; g.fillRect(3, 0, 6, 28); g.beginPath(); g.arc(6, 30, 6, 0, 7); g.fill();
+    g.fillStyle = '#6b4f45'; g.fillRect(5, 2, 2, 26); g.beginPath(); g.arc(6, 30, 4, 0, 7); g.fill();
+  } else if (k === 'bar') {
+    c.width = 60; c.height = 10;
+    g.fillStyle = '#e8cfa6'; g.fillRect(0, 0, 60, 10); g.fillStyle = '#6b4f45'; g.fillRect(2, 2, 56, 6);
+  } else if (k === 'badge') {
+    c.width = c.height = 32;
+    g.fillStyle = '#aa7959'; g.beginPath(); g.arc(16, 16, 16, 0, 7); g.fill();
+    g.fillStyle = '#f3e5c2'; g.beginPath(); g.arc(16, 16, 13, 0, 7); g.fill();
+  } else if (k === 'popup') {
+    c.width = 80; c.height = 60;
+    g.fillStyle = '#aa7959'; g.fillRect(0, 4, 74, 56); g.fillStyle = '#e8cfa6'; g.fillRect(2, 6, 70, 52);
+    g.fillStyle = '#aa7959'; g.fillRect(66, 0, 14, 14); g.fillStyle = '#e8cfa6'; g.fillRect(68, 2, 10, 10);
   } else if (k === 'button') {
     c.width = 64; c.height = 22;
     g.fillStyle = '#16481b'; g.fillRect(0, 0, 64, 22);
@@ -413,6 +453,75 @@ function iconFallback(k) {
     g.beginPath(); g.arc(8, 8, 7, 0, 7); g.fill();
   }
   return (iconFallbacks[k] = c);
+}
+// Greyed-out copy of an image (passed milestones). Cached per image.
+const greyCache = new WeakMap();
+function greyOf(img) {
+  let gimg = greyCache.get(img);
+  if (gimg) return gimg;
+  gimg = document.createElement('canvas'); gimg.width = img.width; gimg.height = img.height;
+  const g = gimg.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, gimg.width, gimg.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const v = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) * 0.8 + 30; a[i] = a[i + 1] = a[i + 2] = v; }
+  g.putImageData(d, 0, 0);
+  greyCache.set(img, gimg);
+  return gimg;
+}
+// The dark inside of a gauge (thermometer, bar): flood-filled from its centre, so any art works.
+// Returns a white mask canvas and the inside's bounds. Cached per image.
+const maskCache = new WeakMap();
+function insideOf(img, sx, sy) {
+  let m = maskCache.get(img);
+  if (m) return m;
+  const w = img.width, h = img.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, w, h), a = d.data, seen = new Uint8Array(w * h);
+  const x0 = Math.floor(sx * w), y0 = Math.floor(sy * h), i0 = (y0 * w + x0) * 4, r0 = a[i0], g0 = a[i0 + 1], b0 = a[i0 + 2];
+  const like = (i) => a[i * 4 + 3] > 128 && Math.abs(a[i * 4] - r0) + Math.abs(a[i * 4 + 1] - g0) + Math.abs(a[i * 4 + 2] - b0) < 60;
+  const stack = [y0 * w + x0]; let top = h, bot = 0, left = w, right = 0;
+  while (stack.length) {
+    const i = stack.pop();
+    if (seen[i] || !like(i)) continue;
+    seen[i] = 1;
+    const x = i % w, y = (i - x) / w;
+    if (y < top) top = y; if (y > bot) bot = y; if (x < left) left = x; if (x > right) right = x;
+    if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1); if (y > 0) stack.push(i - w); if (y < h - 1) stack.push(i + w);
+  }
+  const out = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) if (seen[i]) { out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = out.data[i * 4 + 3] = 255; }
+  const mask = document.createElement('canvas'); mask.width = w; mask.height = h; mask.getContext('2d').putImageData(out, 0, 0);
+  m = { mask, top, bot: bot + 1, left, right: right + 1 };
+  maskCache.set(img, m);
+  return m;
+}
+// Draw `img` at (x, y, w, h) and paint `color` inside its dark part, only within the source rect (fx0..fx1, fy0..fy1).
+const gaugeCanvas = document.createElement('canvas');
+// A horizontal bar art stretched to an aspect (w/h) without stretching its round ends (3-slice). Cached.
+const barCache = new WeakMap();
+function stretchedBar(img, aspect) {
+  let m = barCache.get(img); if (!m) barCache.set(img, m = new Map());
+  const tw = Math.max(img.width, Math.round(img.height * aspect));
+  let c = m.get(tw);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = tw; c.height = img.height;
+  const g = c.getContext('2d'), cap = Math.min(img.height, Math.floor(img.width / 2) - 1), h = img.height;
+  g.drawImage(img, 0, 0, cap, h, 0, 0, cap, h);
+  g.drawImage(img, cap, 0, img.width - cap * 2, h, cap, 0, tw - cap * 2, h);
+  g.drawImage(img, img.width - cap, 0, cap, h, tw - cap, 0, cap, h);
+  m.set(tw, c);
+  return c;
+}
+function drawGauge(img, inside, x, y, w, h, color, fx0, fy0, fx1, fy1) {
+  ctx.drawImage(img, x, y, w, h);
+  if (fx1 <= fx0 || fy1 <= fy0) return;
+  gaugeCanvas.width = img.width; gaugeCanvas.height = img.height;
+  const g = gaugeCanvas.getContext('2d');
+  g.drawImage(inside.mask, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color; g.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+  g.globalCompositeOperation = 'source-atop';                   // shine only on the fill
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(fx0, fy0, fx1 - fx0, Math.max(1, (fy1 - fy0) * 0.15));   // a little shine
+  ctx.drawImage(gaugeCanvas, x, y, w, h);
 }
 const PUFF = { w: 32, h: 28, cols: 4, frames: 13, fps: 30, pivot: [16, 16] };
 const puffFallback = (() => { const c = document.createElement('canvas'); c.width = PUFF.w * PUFF.cols; c.height = PUFF.h * Math.ceil(PUFF.frames / PUFF.cols); const g = c.getContext('2d');
@@ -429,6 +538,10 @@ const ASSETS = [
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
   { key: 'upgrade-panel', label: 'Upgrade panel (empty: title bar on top, body below; the title, icon and button are added by the game, ⚙ shop.titleY / iconY / priceY place them)', size: 'about 760×884, any scale', draw: (c, w, h) => fitDraw(iconFallback('panel'))(c, w, h) },
   { key: 'upgrade-button', label: 'Upgrade buy button (green, empty; the price is added by the game)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('button'))(c, w, h) },
+  { key: 'fury-thermo', label: 'Fury thermometer (empty: the dark inside is found by the game and filled from the bulb up)', size: 'tall, any scale', draw: (c, w, h) => fitDraw(iconFallback('thermo'))(c, w, h) },
+  { key: 'milestone-bar', label: 'Milestone progress bar (empty: the dark inside is found by the game and filled left to right)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('bar'))(c, w, h) },
+  { key: 'milestone-badge', label: 'Milestone badge: round frame, the food is drawn inside', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('badge'))(c, w, h) },
+  { key: 'info-popup', label: 'Upgrade info popup: empty panel with the close X on the top right', size: 'about 4:3, any scale', draw: (c, w, h) => fitDraw(iconFallback('popup'))(c, w, h) },
   { key: 'icon-sword', label: 'Upgrade icon: sword (Attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('sword'))(c, w, h) },
   { key: 'icon-flame', label: 'Upgrade icon: flame (Auto speed, Auto attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('flame'))(c, w, h) },
   { key: 'icon-timer', label: 'Upgrade badge: timer, put on the top right of the food (Food rate) and flame (Auto speed) icons', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('timer'))(c, w, h) },
@@ -581,8 +694,18 @@ function hit(v, m) {
   const a = CONFIG.att;
   hits.push({ v, x: m.x + (Math.random() * 2 - 1) * a.spread, y: m.y - 30, age: 0 });
 }
+// One food eaten: progress to the next milestone; reaching it switches the arriving food.
+function foodEaten() {
+  if (stage >= 8) return;
+  const need = CONFIG.milestones.need[stage - 1] || 1;
+  if (++stageEaten >= need) {
+    stage++; stageEaten = 0;
+    popup(`NEW FOOD: ${FOODS[stageKey()].name}!`, W / 2, H * 0.3, true);
+  }
+}
 // A coin spat out of the mouth, bouncing on the screen sides and on a floor above the button.
 function spawnCoin(m, v) {
+  foodEaten();
   const c = CONFIG.coin;
   while (coins.length >= Math.max(1, c.max)) coinPuff(coins.shift());
   const ang = -Math.PI / 2 + (Math.random() * 2 - 1) * c.spread, sp = c.speed * rand(0.8, 1.15);
@@ -745,9 +868,11 @@ canvas.addEventListener('pointerdown', (e) => {
     else lastCheatTap = now;
     return;
   }
-  // Upgrade panels at the bottom; a tap anywhere else chews.
+  if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
+  // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < 4; i++) {
     const p = panelRect(i);
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h * CONFIG.shop.titleTap) { infoKey = UPGRADES[i]; return; }
     if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
       if (buy(i) && CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
       return;
@@ -990,6 +1115,7 @@ function drawHud() {
   const ci = assetImg('coin') || coinFallback;
   drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
+  drawMilestones();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
   const hf = CONFIG.hudFood, kind = stageKey(), fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
   drawFood(kind, hf.x + 12, hf.y, fpx, 0);
@@ -1011,26 +1137,85 @@ function drawHud() {
   ctx.textBaseline = 'alphabetic';
 }
 
-// Fury bar, under the counter: FURY written above, yellow fill. Fills with swallows, drains as a timer during Fury.
+// Fury thermometer on the right: FURY written vertically above, fills from the bulb up with swallows,
+// drains as a timer during Fury.
 function drawFuryBar() {
-  const fc = CONFIG.fury, w = fc.barWidth, h = fc.barHeight, x = W / 2 - w / 2, y = fc.barY;
+  const fc = CONFIG.fury, img = assetImg('fury-thermo') || iconFallback('thermo'), ins = insideOf(img, 0.5, 0.8);
+  const h = fc.thermoHeight, w = h * img.width / img.height, x = fc.thermoX - w / 2, y = H * fc.thermoY - h / 2;
   const k = furyOn ? Math.max(0, furyT / Math.max(0.01, fc.duration)) : furyMeter / 100;
-  ctx.textAlign = 'center';
-  outlinedText('FURY', W / 2, y - 9, 12, fc.barColor);
-  const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
   ctx.save();
-  ctx.fillStyle = '#1a0b3d';                                    // dark outline and empty track
-  roundRect(x - 2, y - 2, w + 4, h + 4, (h + 4) / 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  roundRect(x, y, w, h, h / 2); ctx.fill();
-  if (k > 0) {
-    ctx.shadowColor = fc.barColor; ctx.shadowBlur = furyOn ? 8 + pulse * 10 : 4;
-    ctx.fillStyle = fc.barColor;
-    roundRect(x, y, Math.max(h, w * k), h, h / 2); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';                   // shine on the top half
-    roundRect(x + 3, y + 2, Math.max(0, w * k - 6), h * 0.3, h * 0.15); ctx.fill();
+  ctx.imageSmoothingEnabled = img.width > w * 1.5;
+  const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
+  if (furyOn) { ctx.shadowColor = fc.barColor; ctx.shadowBlur = 6 + pulse * 10; }
+  const fy = k > 0 ? ins.bot - k * (ins.bot - ins.top) : ins.bot;
+  drawGauge(img, ins, x, y, w, h, fc.barColor, 0, fy, img.width, ins.bot);
+  ctx.shadowBlur = 0;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const ls = fc.textSize;
+  [...'FURY'].forEach((ch, i) => outlinedText(ch, fc.thermoX, y - (4 - i) * ls * 1.05, ls, fc.barColor));
+  ctx.restore();
+}
+
+// Milestones at the top: a bar with 3 round badges (the passed food, the next ones). It fills with the
+// foods eaten; reaching a badge switches the arriving food to it. Passed badges are greyed out.
+function drawMilestones() {
+  const ms = CONFIG.milestones, bh = ms.barHeight, bw = ms.width;
+  const bar = stretchedBar(assetImg('milestone-bar') || iconFallback('bar'), bw / bh), ins = insideOf(bar, 0.5, 0.5);
+  const s0 = Math.max(1, Math.min(6, stage)), x0 = W / 2 - ms.width / 2, x2 = W / 2 + ms.width / 2, y = ms.y;
+  // progress between the badges: badge 0 = stage s0, badge 2 = stage s0 + 2
+  const frac = stage >= 8 ? 0 : stageEaten / (ms.need[stage - 1] || 1);
+  const pos = Math.max(0, Math.min(1, (stage - s0 + frac) / 2));
+  ctx.save();
+  ctx.imageSmoothingEnabled = bar.width > bw * 1.5;
+  const fx = ins.left + pos * (ins.right - ins.left);
+  drawGauge(bar, ins, x0, y - bh / 2, bw, bh, ms.fillColor, ins.left, 0, fx, bar.height);
+  const badge = assetImg('milestone-badge') || iconFallback('badge');
+  for (let i = 0; i < 3; i++) {
+    const n = s0 + i, bx = x0 + (x2 - x0) * i / 2, passed = n <= stage, r = ms.badge;
+    ctx.globalAlpha = passed ? ms.greyAlpha : 1;
+    ctx.imageSmoothingEnabled = badge.width > r * 1.5;
+    ctx.drawImage(passed ? greyOf(badge) : badge, bx - r / 2, y - r / 2, r, r);
+    const k = stageKey(n), fimg = foodImage(k), fpx = ms.icon * Math.min(1.6, 1 / foodSize(k) ** 0.5);
+    const fw = fimg.width / FOOD_FRAMES, lw = (FOODS[k].w / FOOD_RES) * fpx, lh = (fimg.height / fw) * lw;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(passed ? greyOf(fimg) : fimg, 0, 0, fw, fimg.height, bx - lw / 2, y - lh / 2, lw, lh);
   }
+  ctx.restore();
+}
+
+// Popup explaining an upgrade: opens when a panel's title is tapped, any tap closes it.
+let infoKey = null;
+function wrapText(text, maxW) {
+  const words = text.split(' '), lines = []; let line = '';
+  for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = wd; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+function drawInfo() {
+  if (!infoKey) return;
+  const c = CONFIG.info, u = CONFIG.upgrades[infoKey], img = assetImg('info-popup') || iconFallback('popup');
+  ctx.save();
+  ctx.fillStyle = `rgba(0,0,0,${c.dim})`; ctx.fillRect(0, 0, W, H);
+  const w = c.width, h = w * img.height / img.width, x = W / 2 - w / 2, y = H * 0.42 - h / 2;
+  ctx.imageSmoothingEnabled = img.width > w * 1.5;
+  ctx.drawImage(img, x, y, w, h);
+  // the panel body is the left ~95% of the art (the X sits on the top right corner)
+  const bx = x + w * 0.06, bw = w * 0.82, cx = x + w * 0.475;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  pixelText(u.title, cx, y + h * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
+  const pct = Math.round(Math.abs(1 - (u.mult || 1)) * 100);
+  ctx.font = `400 ${c.textSize}px ${gameFont()}`;
+  const lines = wrapText((u.info || '').replace('{pct}', pct), bw);
+  const lh = c.textSize + c.lineGap, ty = y + h * 0.36;
+  lines.forEach((ln, i) => pixelText(ln, cx, ty + i * lh, c.textSize, '#ffffff', CONFIG.textOutline, 1));
+  const [now, nxt] = upgradeValues(infoKey), vy = ty + lines.length * lh + 10;
+  ctx.font = `400 ${c.textSize}px ${gameFont()}`;
+  const w1 = ctx.measureText(now + ' > ').width; ctx.font = `400 ${c.textSize + 4}px ${gameFont()}`;
+  const vx = cx - (w1 + ctx.measureText(nxt).width) / 2;
+  ctx.textAlign = 'left';
+  pixelText(now + ' > ', vx, vy, c.textSize, '#ffffff', CONFIG.textOutline, 1);
+  pixelText(nxt, vx + w1, vy, c.textSize + 4, CONFIG.shop.nextColor, CONFIG.textOutline, 1);
   ctx.restore();
 }
 function roundRect(x, y, w, h, r) {
@@ -1051,6 +1236,7 @@ function frame() {
   const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
   last = now;
 
+  if (CONFIG.stage !== cfgStage) { cfgStage = CONFIG.stage; setStage(CONFIG.stage); }   // ⚙ stage moved
   updateFeeding(dt);
   fire.update(dt);
 
@@ -1072,6 +1258,7 @@ function frame() {
   drawCoins();
   drawHits();
   drawHud();
+  drawInfo();
 
   if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square
     lastCheatSize = CONFIG.cheat.size;
@@ -1113,8 +1300,8 @@ requestAnimationFrame(frame);
 // stage (1 match … 8 chair) to review the foods. Each closes the panel.
 const closeCheats = () => document.querySelector('.cp-overlay .cp-head button').click();
 function setStage(n) {
-  CONFIG.stage = Math.max(1, Math.min(8, Math.round(n)));
-  popup(`${CONFIG.stage}. ${FOODS[stageKey()].name}`, W / 2, H * 0.3, true);
+  stage = Math.max(1, Math.min(8, Math.round(n))); stageEaten = 0;
+  popup(`${stage}. ${FOODS[stageKey()].name}`, W / 2, H * 0.3, true);
   nextArrival = Math.min(nextArrival, 0.3);
 }
 if (window.CheatPanel) {
@@ -1123,7 +1310,7 @@ if (window.CheatPanel) {
     onToggle: () => {},
     cheats: [
       { label: 'Fill Fury', onClick: () => { if (!furyOn) startFury(); closeCheats(); } },
-      { label: 'Next food', onClick: () => { setStage(CONFIG.stage % 8 + 1); closeCheats(); } },
+      { label: 'Next food', onClick: () => { setStage(stage % 8 + 1); closeCheats(); } },
       { label: 'Food', fields: [{ key: 'stage', label: 'Stage', value: 1, min: 1, max: 8 }], onClick: ({ stage }) => { setStage(stage); closeCheats(); } },
     ],
   });
