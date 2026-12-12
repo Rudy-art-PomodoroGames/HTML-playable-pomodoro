@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 40;
+const BUILD = 41;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -39,8 +39,8 @@ const CONFIG = {
     biteSparks: 2,
     biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffe066', popEdge: '#a8300a',
     sparks: 15,
-    glow: 0.16,
-    eatBrightness: 1, eatGlow: 0.15, heatPerFeed: 0.4, heatDecay: 0.35,
+    glow: 0,
+    eatBrightness: 1, eatGlow: 0, heatPerFeed: 0.4, heatDecay: 0.35,
     palette: ['#000000', '#3a0a04', '#9a1c08', '#d83a0c', '#f56e14', '#ffa62a', '#ffd95a', '#fff6d2'],
     seed: 7,
   },
