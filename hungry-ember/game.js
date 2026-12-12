@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 44;
+const BUILD = 45;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -99,7 +99,7 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  button: { radius: 57, y: 0.885, pixel: 4 },
+  button: { width: 180, height: 110, y: 0.885, pixel: 5, pressDepth: 2, fontSize: 57, fontWeight: 400, slice: { left: 3, top: 3, right: 3, bottom: 6 } },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -234,9 +234,17 @@ const CONFIG_HELP = {
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
-  'button.radius': 'Size of the Chew button.',
+  'button.width': 'Width of the Chew button, in game units (the screen is 360 wide). The corners keep their size; the middle stretches.',
+  'button.height': 'Height of the Chew button, in game units.',
+  'button.pressDepth': 'How many art pixels the button face drops onto its lip when tapped.',
+  'button.fontSize': 'Size of the CHEW text, in game units.',
+  'button.fontWeight': 'Weight of the CHEW text (Jersey 10 has one weight: 400).',
+  'button.slice.left': '9-slice: art pixels on the left of the button image that never stretch (corner and edge). Change only with a new button image.',
+  'button.slice.top': '9-slice: art pixels at the top that never stretch.',
+  'button.slice.right': '9-slice: art pixels on the right that never stretch.',
+  'button.slice.bottom': '9-slice: art pixels at the bottom that never stretch (the lip).',
   'button.y': 'Height of the Chew button: 0 = top of the screen, 1 = bottom.',
-  'button.pixel': 'Size of one pixel of the pixel-art Chew button, in game units. Bigger = chunkier pixels, same button size.',
+  'button.pixel': 'Size of one art pixel of the Chew button, in game units. Bigger = chunkier corners and edges.',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -303,6 +311,7 @@ const fitDraw = (img) => (c, w, h) => {
 const ASSETS = [
   ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
+  { key: 'button', label: 'Chew button: a pixel-art 9-slice (corners and edges keep their size, the middle stretches; ⚙ button.slice sets the borders)', size: '25×27 art pixels', draw: (c, w, h) => fitDraw(buttonFallback)(c, w, h) },
   { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
   { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere). Leave it empty: it is then made from the room image', size: `${room.PW}×${room.PH}, same as the room`, draw: (c, w, h) => fitDraw(room.lightOf(assetImg('room')).both)(c, w, h) },
 ];
@@ -313,7 +322,7 @@ if (window.AssetPanel) {
     mount: canvas.parentElement,
     uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/hungry-ember/assets',
     images: ASSETS,
-    font: { family: 'GameFont', fallback: 'system-ui, sans-serif', files: ['PixelifySans.ttf'] },   // pixel font (OFL)
+    font: { family: 'GameFont', fallback: 'system-ui, sans-serif', files: ['Jersey10-Regular.ttf'] },   // pixel font Jersey 10 (OFL)
   });
 }
 const gameFont = () => (window.AssetPanel ? AssetPanel.fontStack : 'system-ui, sans-serif');
@@ -373,7 +382,7 @@ let idleT = 0;      // time since the last idle burn
 let nextArrival = 0.6;
 let lastMouthScreen = null;
 
-const buttonPos = () => ({ x: W / 2, y: H * CONFIG.button.y, r: CONFIG.button.radius });
+const buttonPos = () => ({ x: W / 2, y: H * CONFIG.button.y, w: CONFIG.button.width, h: CONFIG.button.height });
 const rand = (a, b) => a + Math.random() * Math.max(0, b - a);
 
 // Food arrives on its own, from a random point on the left, right or top edge.
@@ -504,7 +513,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const b = buttonPos();
-  if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
+  if (Math.abs(x - b.x) <= b.w / 2 + 8 && Math.abs(y - b.y) <= b.h / 2 + 8) {
     press = 1;
     chewTap();
     if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
@@ -676,57 +685,75 @@ function outlinedText(text, x, y, size, fill) {
   pixelText(text, x, y, size, fill, '#1a0b3d', Math.max(1, Math.round(size / 13)));
 }
 
-// Big round button in pixel art (flat colours, dark outline, a thicker lip under it that the
-// button sinks into when pressed), built once per press depth at CONFIG.button.pixel units per pixel.
-const BTN = { out: '#2b170c', ring: '#ffd54a', body: '#ffb43c', shade: '#e0541a', lip: '#e0541a', lipDark: '#5a2208', light: '#ffe7a6', shine: '#fffaf0' };
-const btnCache = new Map();
-function buttonSprite(R, lip) {                 // R = radius in pixels, lip = lip thickness below (pixels)
-  const key = R + ':' + lip;
-  if (btnCache.has(key)) return btnCache.get(key);
-  const L = 4, S = 2 * R + 5, c = document.createElement('canvas'); c.width = S; c.height = S + L;
-  const g = c.getContext('2d'), cx = R + 2, cy = R + 2;
-  const put = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
-  const inside = (x, y, r, oy = 0) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy - oy) ** 2 <= r * r;
-  for (let y = 0; y < c.height; y++) for (let x = 0; x < S; x++) {
-    let col = null;
-    const dy = L - lip;                          // how far the button face sits down (pressed = lower)
-    if (inside(x, y, R + 1, L)) col = BTN.out;   // lip outline
-    if (inside(x, y, R, L)) col = BTN.lip;       // the lip under the face
-    if (inside(x, y, R + 1, dy)) col = BTN.out;  // face outline
-    if (inside(x, y, R, dy)) col = BTN.ring;     // gold ring
-    if (inside(x, y, R - 2, dy)) {
-      col = BTN.body;
-      if (!inside(x, y, R - 2, dy + 1.5)) col = BTN.light;          // light along the inside top
-    }
-    if (col) put(x, y, col);
-  }
-  // Little shine, top left.
-  const sx = Math.round(cx - R * 0.5), sy = Math.round(cy + (L - lip) - R * 0.55);
-  put(sx, sy, BTN.shine); put(sx + 1, sy, BTN.shine); put(sx, sy + 1, BTN.shine);
-  btnCache.set(key, c);
+// The Chew button: a pixel-art 9-slice (assets/button.png, 25×27 art pixels, the RefUI button). Drawn at
+// CONFIG.button.pixel game units per art pixel; corners and edges keep their size, the middle stretches.
+// Fallback when the file is missing: the same button, drawn from this pixel map.
+const BTN_MAP = [
+  '   aaaaaaaaaaaaaaaaaaa   ',
+  '  abcccccccccccccccccba  ',
+  ' abcccccccccccccccccccba ',
+  'abccbbbbbbbbbbbbbbbbbccba',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'accbbbbbbbbbbbbbbbbbbbcca',
+  'dbccbbbbbbbbbbbbbbbbbccbd',
+  'debcccccccccccccccccccbed',
+  'deebcccccccccccccccccbeed',
+  ' deeeeeeeeeeeeeeeeeeeeed ',
+  '  deeeeeeeeeeeeeeeeeeed  ',
+  '   ddddddddddddddddddd   ',
+];
+const BTN_COL = { a: '#aa7959', b: '#e8cfa6', c: '#f3e5c2', d: '#90625d', e: '#c49a6c' };
+const buttonFallback = (() => {
+  const c = document.createElement('canvas'); c.width = 25; c.height = 27;
+  const g = c.getContext('2d');
+  BTN_MAP.forEach((row, y) => [...row].forEach((ch, x) => { if (BTN_COL[ch]) { g.fillStyle = BTN_COL[ch]; g.fillRect(x, y, 1, 1); } }));
   return c;
+})();
+// 9-slice: draw img into (x, y, w, h); insets in source pixels, drawn at `px` units per source pixel.
+function drawNine(img, x, y, w, h, ins, px) {
+  const sw = img.width, sh = img.height;
+  const L = ins.left, T = ins.top, R = ins.right, B = ins.bottom;
+  const dl = L * px, dt = T * px, dr = R * px, db = B * px;
+  const sx = [0, L, sw - R, sw], dx = [x, x + dl, x + w - dr, x + w];
+  const sy = [0, T, sh - B, sh], dy = [y, y + dt, y + h - db, y + h];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+    const sW = sx[i + 1] - sx[i], sH = sy[j + 1] - sy[j], dW = dx[i + 1] - dx[i], dH = dy[j + 1] - dy[j];
+    if (sW > 0 && sH > 0 && dW > 0 && dH > 0) ctx.drawImage(img, sx[i], sy[j], sW, sH, Math.round(dx[i]), Math.round(dy[j]), Math.round(dx[i + 1]) - Math.round(dx[i]), Math.round(dy[j + 1]) - Math.round(dy[j]));
+  }
 }
 // Text in the pixel font with a hard 1-step outline (no soft stroke), like pixel UI text.
-function pixelText(text, x, y, size, fill, outline, step) {
-  ctx.font = `700 ${size}px ${gameFont()}`;
+function pixelText(text, x, y, size, fill, outline, step, weight = 400) {
+  ctx.font = `${weight} ${size}px ${gameFont()}`;
   ctx.fillStyle = outline;
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [-1, 2], [1, 2]]) ctx.fillText(text, x + dx * step, y + dy * step);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
 }
 function drawButton() {
-  const { x, y, r } = buttonPos();
-  const P = CONFIG.button.pixel, R = Math.max(6, Math.round(r / P));
-  const lip = 4 - Math.round(press * 3);         // 4 pixels of lip up, 1 when fully pressed
-  const img = buttonSprite(R, lip);
-  const ox = Math.round(x - (R + 2) * P), oy = Math.round(y - (R + 2) * P);
+  const b = CONFIG.button, { x, y, w, h } = buttonPos();
+  const P = b.pixel, sink = Math.round(press * b.pressDepth) * P;   // pressed: the face drops onto its lip
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, ox, oy, img.width * P, img.height * P);
-  // The word CHEW, on the face (moves down with it).
+  drawNine(assetImg('button') || buttonFallback, x - w / 2, y - h / 2 + sink, w, h - sink, b.slice, P);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  pixelText('CHEW', x, y + (4 - lip) * P - P, Math.round(r * 0.42), BTN.shine, BTN.lipDark, Math.max(2, Math.round(P * 0.6)));
+  const faceMid = y - h / 2 + sink + (h - sink - b.slice.bottom * P + b.slice.top * P) / 2;
+  pixelText('CHEW', x, faceMid, b.fontSize, '#fffaf0', '#000000', Math.max(2, Math.round(b.fontSize / 20)), b.fontWeight);
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }

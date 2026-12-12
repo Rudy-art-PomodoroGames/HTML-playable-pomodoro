@@ -18,4 +18,6 @@ Drop art here with these exact file names (WebP or PNG). Anything missing uses t
 Food sizes are in sprite pixels (3 per game pixel): keep the same density so a match stays small and a chair big.
 Add `.webp` or `.png` to the names. Easiest way to get them right: in the game, open 🎨, tap **Replace** to try your art, then **Download**.
 
-Font: `PixelifySans.ttf` (pixel font, SIL Open Font License, see `PixelifySans-OFL.txt`). Replace it in 🎨 → Game font.
+Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `Jersey10-OFL.txt`). Replace it in 🎨 → Game font.
+
+`button.png`: the Chew button, a 25×27 pixel-art 9-slice (borders: 3 left, 3 top, 3 right, 6 bottom, in ⚙ button.slice). Taken from the RefUI sheet (Sprout Lands UI pack): check its licence before shipping.
