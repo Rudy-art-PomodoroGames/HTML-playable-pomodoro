@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 38;
+const BUILD = 39;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -764,11 +764,6 @@ function frame() {
 
   // The living room, its flickering firelight, and the Fury look (red room, speed lines).
   room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'));
-  // Ground shadow under the fire.
-  ctx.fillStyle = 'rgba(24,6,2,0.5)';
-  ctx.beginPath();
-  ctx.ellipse(FIRE_X, FIRE_Y, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
   fire.draw(ctx, FIRE_X, FIRE_Y);
   drawPile();
   drawRings();
