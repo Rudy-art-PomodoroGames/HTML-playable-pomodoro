@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 54;
+const BUILD = 55;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -59,6 +59,7 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
+  hudFood: { x: 270, y: 30, size: 2, hpSize: 16, barWidth: 78, barHeight: 6, barColor: '#ff4a3a' },   // top right: the food being eaten, its HP and HP bar
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -104,7 +105,7 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.46, iconSize: 0.5, badgeSize: 0.5, priceY: 0.81, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
+  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, add: 1 },             // +damage per tap
     food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9 },      // time between food arrivals × mult
@@ -201,6 +202,10 @@ const CONFIG_HELP = {
   'shop.iconY': 'Where the icon sits, from the top of the panel (0) to the bottom (1).',
   'shop.iconSize': 'Icon size, as a share of the panel width.',
   'shop.badgeSize': 'Size of the small timer / ATT badge on the top right of the icon, as a share of the icon.',
+  'shop.valueY': 'Where the "now > next" values sit, from the top of the panel (0) to the bottom (1).',
+  'shop.valueSize': 'Size of the current value (left of the arrow), white.',
+  'shop.nextSize': 'Size of the value after the upgrade (right of the arrow).',
+  'shop.nextColor': 'Colour of the value after the upgrade.',
   'shop.priceY': 'Where the green button and its price sit (their middle), from the top of the panel (0) to the bottom (1).',
   'shop.buttonWidth': 'Width of the green button, as a share of the panel width. Its height follows the button art.',
   'shop.pressDepth': 'How far the green button sinks when tapped.',
@@ -222,6 +227,13 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.add': 'Auto attack upgrade: damage added to each auto hit per level (on top of idle.damage).',
+  'hudFood.x': 'Top right food: left edge of the food icon.',
+  'hudFood.y': 'Top right food: height of the food icon and HP number.',
+  'hudFood.size': 'Top right food: icon size (one game pixel of the food art).',
+  'hudFood.hpSize': 'Top right food: size of the HP number.',
+  'hudFood.barWidth': 'Top right food: width of the HP bar under the icon.',
+  'hudFood.barHeight': 'Top right food: height of the HP bar.',
+  'hudFood.barColor': 'Top right food: colour of the HP bar.',
   textOutline: 'Outline colour of every text in the game (art guideline: one outline colour for all texts).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
@@ -515,6 +527,16 @@ const autoDamage = () => CONFIG.idle.damage + levels.autoAtt * CONFIG.upgrades.a
 const autoEvery = () => { const u = CONFIG.upgrades.autoTime; return CONFIG.idle.every > 0 ? Math.max(u.min, CONFIG.idle.every * u.mult ** levels.autoTime) : 0; };
 const foodMult = () => CONFIG.upgrades.food.mult ** levels.food;
 const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].growth ** levels[k]);
+// What an upgrade does now and after one more level, as text ("3 > 4", "1.5s > 1.4s").
+const secs = (v) => `${Math.round(v * 100) / 100}s`;
+function upgradeValues(k) {
+  const u = CONFIG.upgrades, L = levels[k], f = CONFIG.food;
+  if (k === 'att') return [String(CONFIG.chewDamage + L * u.att.add), String(CONFIG.chewDamage + (L + 1) * u.att.add)];
+  if (k === 'autoAtt') return [String(CONFIG.idle.damage + L * u.autoAtt.add), String(CONFIG.idle.damage + (L + 1) * u.autoAtt.add)];
+  if (k === 'food') { const avg = (f.minDelay + f.maxDelay) / 2; return [secs(avg * u.food.mult ** L), secs(avg * u.food.mult ** (L + 1))]; }
+  const ev = (l) => Math.max(u.autoTime.min, CONFIG.idle.every * u.autoTime.mult ** l);
+  return [secs(ev(L)), secs(ev(L + 1))];
+}
 function buy(i) {
   const k = UPGRADES[i], p = price(k);
   if (count < p) return false;                                  // greyed out: no bounce
@@ -934,6 +956,16 @@ function drawShop() {
     if (k === 'att') icon('icon-sword');
     else if (k === 'food') { const sk = stageKey(); drawFood(sk, cx, iy, is / 12 / Math.max(1, foodSize(sk) ** 0.5), 0); timer(); }
     else { icon('icon-flame'); if (k === 'autoTime') timer(); else pixelText('ATT', cx + is / 2 - bs * 0.3, iy - is / 2 + bs * 0.25, Math.round(bs * 0.7), '#ffffff', CONFIG.textOutline, 1); }
+    // "now > next": smaller than the price, the next value bigger and coloured
+    const [now, nxt] = upgradeValues(k), vy = y + r.h * s.valueY, arrow = ' > ';
+    ctx.font = `400 ${s.valueSize}px ${gameFont()}`;
+    const w1 = ctx.measureText(now + arrow).width;
+    ctx.font = `400 ${s.nextSize}px ${gameFont()}`;
+    const w2 = ctx.measureText(nxt).width, vx = cx - (w1 + w2) / 2;
+    ctx.textAlign = 'left';
+    pixelText(now + arrow, vx, vy, s.valueSize, '#ffffff', CONFIG.textOutline, 1);
+    pixelText(nxt, vx + w1, vy, s.nextSize, s.nextColor, CONFIG.textOutline, 1);
+    ctx.textAlign = 'center';
     // green button (sinks when tapped), then the price on it: coin + number
     const bi = assetImg('upgrade-button') || iconFallback('button'), bw = r.w * s.buttonWidth, bh = bw * bi.height / bi.width;
     const py = y + r.h * s.priceY + sink;
@@ -958,8 +990,19 @@ function drawHud() {
   const ci = assetImg('coin') || coinFallback;
   drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
-  // Pieces waiting in the mouth.
-  if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
+  // Top right: the food being eaten (or the next one), its HP and an HP bar.
+  const hf = CONFIG.hudFood, cur = pile[0], kind = cur ? cur.kind : stageKey(), maxHp = CONFIG.foods[kind].hp, hp = cur ? Math.max(0, cur.hp) : maxHp;
+  const frame = Math.max(0, Math.min(3, Math.floor((1 - hp / maxHp) * 4)));
+  const fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
+  drawFood(kind, hf.x + 12, hf.y, fpx, 0, frame);
+  ctx.textAlign = 'left';
+  outlinedText(String(Math.ceil(hp)), hf.x + 28, hf.y + 1, hf.hpSize, '#ffffff');
+  const bx = hf.x, by = hf.y + 16;
+  ctx.fillStyle = CONFIG.textOutline; ctx.fillRect(bx - 1, by - 1, hf.barWidth + 2, hf.barHeight + 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(bx, by, hf.barWidth, hf.barHeight);
+  ctx.fillStyle = hf.barColor; ctx.fillRect(bx, by, Math.round(hf.barWidth * hp / maxHp), hf.barHeight);
+  // Pieces waiting in the mouth: dev info, only with the double-tap tools on.
+  if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, bx, by + hf.barHeight + 12, 12, '#e2d8ff'); }
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;
