@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 56;
+const BUILD = 57;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -73,7 +73,7 @@ const CONFIG = {
     box: { hp: 900, value: 250 },
     chair: { hp: 2200, value: 600 },
   },
-  chewDamage: 3,
+  chewDamage: 1,
   idle: { damage: 1, every: 1 },
   att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
   coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: -40 },   // coin popping out of the mouth when a food is eaten
@@ -107,10 +107,10 @@ const CONFIG = {
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
-    att: { title: 'ATTACK', base: 10, growth: 1.6, add: 1 },             // +damage per tap
+    att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1 },          // damage per tap × mult per level
     food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9 },      // time between food arrivals × mult
     autoTime: { title: 'AUTO SPEED', base: 25, growth: 1.8, mult: 0.85, min: 0.1 },   // seconds between auto hits × mult
-    autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, add: 1 },       // +damage per auto hit
+    autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1 },    // damage per auto hit × mult per level
   },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
@@ -213,7 +213,7 @@ const CONFIG_HELP = {
   'upgrades.att.title': 'Attack upgrade: title on the panel.',
   'upgrades.att.base': 'Attack upgrade: price of the first level, in coins.',
   'upgrades.att.growth': 'Attack upgrade: price × this at each level.',
-  'upgrades.att.add': 'Attack upgrade: damage added to each tap per level (on top of chewDamage).',
+  'upgrades.att.mult': 'Attack upgrade: tap damage × this per level (1.1 = +10% each level, starting from chewDamage).',
   'upgrades.food.title': 'Food rate upgrade: title on the panel.',
   'upgrades.food.base': 'Food rate upgrade: price of the first level, in coins.',
   'upgrades.food.growth': 'Food rate upgrade: price × this at each level.',
@@ -226,7 +226,7 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.title': 'Auto attack upgrade: title on the panel.',
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
-  'upgrades.autoAtt.add': 'Auto attack upgrade: damage added to each auto hit per level (on top of idle.damage).',
+  'upgrades.autoAtt.mult': 'Auto attack upgrade: auto hit damage × this per level (1.1 = +10% each level, starting from idle.damage).',
   'hudFood.x': 'Top right food: left edge of the food icon.',
   'hudFood.y': 'Top right food: height of the icon and text.',
   'hudFood.size': 'Top right food: icon size (one game pixel of the food art).',
@@ -521,8 +521,9 @@ function panelRect(i) {
   return { x: b.x - b.w / 2 + i * (s.width + s.gap), y: b.y - b.h / 2, w: s.width, h: b.h };
 }
 // Upgrade effects and prices.
-const tapDamage = () => CONFIG.chewDamage + levels.att * CONFIG.upgrades.att.add;
-const autoDamage = () => CONFIG.idle.damage + levels.autoAtt * CONFIG.upgrades.autoAtt.add;
+const tapDamage = () => CONFIG.chewDamage * CONFIG.upgrades.att.mult ** levels.att;
+const autoDamage = () => CONFIG.idle.damage * CONFIG.upgrades.autoAtt.mult ** levels.autoAtt;
+const num = (v) => String(Math.round(v * 100) / 100);   // damage as text: up to 2 decimals (1.21)
 const autoEvery = () => { const u = CONFIG.upgrades.autoTime; return CONFIG.idle.every > 0 ? Math.max(u.min, CONFIG.idle.every * u.mult ** levels.autoTime) : 0; };
 const foodMult = () => CONFIG.upgrades.food.mult ** levels.food;
 const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].growth ** levels[k]);
@@ -530,8 +531,8 @@ const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].gro
 const secs = (v) => `${Math.round(v * 100) / 100}s`;
 function upgradeValues(k) {
   const u = CONFIG.upgrades, L = levels[k], f = CONFIG.food;
-  if (k === 'att') return [String(CONFIG.chewDamage + L * u.att.add), String(CONFIG.chewDamage + (L + 1) * u.att.add)];
-  if (k === 'autoAtt') return [String(CONFIG.idle.damage + L * u.autoAtt.add), String(CONFIG.idle.damage + (L + 1) * u.autoAtt.add)];
+  if (k === 'att') return [num(CONFIG.chewDamage * u.att.mult ** L), num(CONFIG.chewDamage * u.att.mult ** (L + 1))];
+  if (k === 'autoAtt') return [num(CONFIG.idle.damage * u.autoAtt.mult ** L), num(CONFIG.idle.damage * u.autoAtt.mult ** (L + 1))];
   if (k === 'food') { const avg = (f.minDelay + f.maxDelay) / 2; return [secs(avg * u.food.mult ** L), secs(avg * u.food.mult ** (L + 1))]; }
   const ev = (l) => Math.max(u.autoTime.min, CONFIG.idle.every * u.autoTime.mult ** l);
   return [secs(ev(L)), secs(ev(L + 1))];
@@ -638,7 +639,7 @@ function drawHits() {
     const k = t.age / Math.max(0.01, a.life), y = t.y - k * a.rise, pop = k < 0.12 ? 1 + (0.12 - k) * 3 : 1;
     ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
     pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), a.color, CONFIG.textOutline, 1.5);
-    pixelText(String(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, CONFIG.textOutline, 2);
+    pixelText(num(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, CONFIG.textOutline, 2);
   }
   ctx.restore();
 }
