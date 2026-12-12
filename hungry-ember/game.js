@@ -4,8 +4,8 @@
 // damages the oldest piece; at 0 HP it's swallowed. Tapping as a piece reaches the mouth
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
-// Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 62;
+// Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
+const BUILD = 63;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -103,7 +103,7 @@ const CONFIG = {
     burpScale: 0.3,         // end burp: how much the flame pops up
     barColor: '#ffd23f',
     liquidColor: '#e8322a',
-    thermoX: 330, thermoY: 0.44, thermoHeight: 130, textSize: 13,   // the vertical thermometer on the right
+    thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 0.5, textSize: 13,   // the vertical thermometer on the left
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
     need: [100, 150, 200, 250, 300, 400, 500],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
@@ -310,6 +310,7 @@ const CONFIG_HELP = {
   'fury.barColor': 'Colour of the word FURY.',
   'fury.liquidColor': 'Colour of the liquid in the Fury thermometer (fully opaque).',
   'fury.thermoX': 'Fury thermometer: horizontal position of its centre (the screen is 360 wide).',
+  'fury.thermoWidth': 'Fury thermometer: width compared to the art (1 = as drawn, 0.5 = half as wide).',
   'fury.thermoY': 'Fury thermometer: vertical position of its centre (0 = top, 1 = bottom).',
   'fury.thermoHeight': 'Fury thermometer: height, in game units (FURY is written vertically above it).',
   'fury.textSize': 'Fury thermometer: size of the letters of FURY.',
@@ -1155,7 +1156,7 @@ function drawHud() {
 // drains as a timer during Fury.
 function drawFuryBar() {
   const fc = CONFIG.fury, img = assetImg('fury-thermo') || iconFallback('thermo'), ins = insideOf(img, 0.5, 0.8);
-  const h = fc.thermoHeight, w = h * img.width / img.height, x = fc.thermoX - w / 2, y = H * fc.thermoY - h / 2;
+  const h = fc.thermoHeight, w = h * img.width / img.height * fc.thermoWidth, x = fc.thermoX - w / 2, y = H * fc.thermoY - h / 2;
   const k = furyOn ? Math.max(0, furyT / Math.max(0.01, fc.duration)) : furyMeter / 100;
   ctx.save();
   ctx.imageSmoothingEnabled = img.width > w * 1.5;
@@ -1278,21 +1279,16 @@ function frame() {
     lastCheatSize = CONFIG.cheat.size;
     document.documentElement.style.setProperty('--cheat', String(lastCheatSize / W));
   }
-  if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // left, middle of the screen
-    ctx.font = `600 11px ${gameFont()}`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#7fe8ff';
-    ctx.fillText(`fire ${fire.renderMs.toFixed(2)} ms`, 10, H / 2 - 15);
-    ctx.fillStyle = '#e2d8ff';
-    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @${CONFIG.fire.fps}fps`, 10, H / 2);
-    ctx.fillText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 10, H / 2 + 15);
+  // Dev info (only with the settings buttons, double tap): right, middle of the screen.
+  if (document.body.classList.contains('tools-on')) {
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    outlinedText(`build ${BUILD}`, W - 10, H / 2 - 30, 13, '#ffffff');
+    if (CONFIG.showStats) {
+      outlinedText(`fire ${fire.renderMs.toFixed(2)} ms`, W - 10, H / 2 - 12, 11, '#7fe8ff');
+      outlinedText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @${CONFIG.fire.fps}fps`, W - 10, H / 2 + 3, 11, '#e2d8ff');
+      outlinedText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, W - 10, H / 2 + 18, 11, '#e2d8ff');
+    }
   }
-  ctx.globalAlpha = 0.4;
-  ctx.font = `11px ${gameFont()}`;
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#b9a6ff';
-  ctx.fillText(`build ${BUILD}`, W - 8, H - 8);
-  ctx.globalAlpha = 1;
 
   workMs += performance.now() - work0;
   if (now - windowStart >= 1000) {         // update the % once per second
