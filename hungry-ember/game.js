@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 49;
+const BUILD = 50;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -74,7 +74,7 @@ const CONFIG = {
   chewDamage: 3,
   idle: { damage: 1, every: 1 },
   att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
-  coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 20 },   // coin popping out of the mouth when a food is eaten
+  coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 0 },   // coin popping out of the mouth when a food is eaten
   puff: { scale: 3 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
@@ -201,7 +201,7 @@ const CONFIG_HELP = {
   'coin.spin': 'Coin: how fast it spins in the air (flips through the spin frames). When it stops, it lands on a front frame.',
   'coin.life': 'Coin: seconds before it disappears in a puff.',
   'coin.max': 'Coin: most coins on screen at once; the oldest puffs away early.',
-  'coin.floorGap': 'Coin: the floor is this many pixels above the top of the Chew button. The sides of the screen are walls.',
+  'coin.floorGap': 'Coin: the floor is this many pixels above the middle of the Chew button (0 = the middle, negative = lower). The sides of the screen are walls.',
   'puff.scale': 'Puff: size of the cloud puff when a coin disappears (1 = 32×28 art pixels). The +coins text pops up there too.',
   'idle.every': 'Idle burn: seconds between two idle hits (1 = once a second). Lower = faster.',
   'perfectRing.color': 'Colour of the glowing ring that pops around the flame on a Perfect.',
@@ -494,7 +494,7 @@ function coinPuff(k) {
 }
 function updateCoins(dt) {
   const c = CONFIG.coin, r = c.size / 2, b = buttonPos();
-  const floor = b.y - b.h / 2 - c.floorGap - r;
+  const floor = b.y - c.floorGap - r;          // floor: the middle of the Chew button
   for (let i = coins.length - 1; i >= 0; i--) {
     const k = coins[i];
     k.age += dt;
