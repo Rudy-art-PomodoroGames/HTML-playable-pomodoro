@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 55;
+const BUILD = 56;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -59,7 +59,7 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
-  hudFood: { x: 270, y: 30, size: 2, hpSize: 16, barWidth: 78, barHeight: 6, barColor: '#ff4a3a' },   // top right: the food being eaten, its HP and HP bar
+  hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -228,12 +228,11 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.add': 'Auto attack upgrade: damage added to each auto hit per level (on top of idle.damage).',
   'hudFood.x': 'Top right food: left edge of the food icon.',
-  'hudFood.y': 'Top right food: height of the food icon and HP number.',
+  'hudFood.y': 'Top right food: height of the icon and text.',
   'hudFood.size': 'Top right food: icon size (one game pixel of the food art).',
-  'hudFood.hpSize': 'Top right food: size of the HP number.',
-  'hudFood.barWidth': 'Top right food: width of the HP bar under the icon.',
-  'hudFood.barHeight': 'Top right food: height of the HP bar.',
-  'hudFood.barColor': 'Top right food: colour of the HP bar.',
+  'hudFood.hpSize': 'Top right food: size of the HP number (the food\'s full HP).',
+  'hudFood.unitSize': 'Top right food: size of the word HP after the number.',
+  'hudFood.unitColor': 'Top right food: colour of the word HP.',
   textOutline: 'Outline colour of every text in the game (art guideline: one outline colour for all texts).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
@@ -990,19 +989,16 @@ function drawHud() {
   const ci = assetImg('coin') || coinFallback;
   drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
-  // Top right: the food being eaten (or the next one), its HP and an HP bar.
-  const hf = CONFIG.hudFood, cur = pile[0], kind = cur ? cur.kind : stageKey(), maxHp = CONFIG.foods[kind].hp, hp = cur ? Math.max(0, cur.hp) : maxHp;
-  const frame = Math.max(0, Math.min(3, Math.floor((1 - hp / maxHp) * 4)));
-  const fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
-  drawFood(kind, hf.x + 12, hf.y, fpx, 0, frame);
+  // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
+  const hf = CONFIG.hudFood, kind = stageKey(), fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
+  drawFood(kind, hf.x + 12, hf.y, fpx, 0);
   ctx.textAlign = 'left';
-  outlinedText(String(Math.ceil(hp)), hf.x + 28, hf.y + 1, hf.hpSize, '#ffffff');
-  const bx = hf.x, by = hf.y + 16;
-  ctx.fillStyle = CONFIG.textOutline; ctx.fillRect(bx - 1, by - 1, hf.barWidth + 2, hf.barHeight + 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(bx, by, hf.barWidth, hf.barHeight);
-  ctx.fillStyle = hf.barColor; ctx.fillRect(bx, by, Math.round(hf.barWidth * hp / maxHp), hf.barHeight);
+  const hpTxt = String(CONFIG.foods[kind].hp);
+  outlinedText(hpTxt, hf.x + 28, hf.y + 1, hf.hpSize, '#ffffff');
+  ctx.font = `400 ${hf.hpSize}px ${gameFont()}`;
+  outlinedText('HP', hf.x + 28 + ctx.measureText(hpTxt).width + 4, hf.y + 2, hf.unitSize, hf.unitColor);
   // Pieces waiting in the mouth: dev info, only with the double-tap tools on.
-  if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, bx, by + hf.barHeight + 12, 12, '#e2d8ff'); }
+  if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, hf.x, hf.y + 22, 12, '#e2d8ff'); }
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;
