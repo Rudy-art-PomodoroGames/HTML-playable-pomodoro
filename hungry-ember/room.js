@@ -1,7 +1,9 @@
 // Hungry Ember: the cozy living room behind the fire (level 1, the house).
-// Pixel art built pixel by pixel on a 90×140 grid (4 game units per pixel), plus:
-//  - a light layer: the bright pixels the fireplace throws on the room, drawn additively with an
-//    opacity that keeps changing, so the light seems to vibrate with the flame;
+// The room art is assets/room.png (90×140, 4 game units per pixel). The code below also draws a
+// fallback room pixel by pixel, used only when no room image loads. Plus:
+//  - a light layer: the bright pixels the fireplace throws on the room, made from the room image's
+//    own pixels and drawn additively with an opacity that keeps changing, so the light vibrates
+//    with the flame;
 //  - the Fury look: the room turns red and manga speed lines shoot up the screen.
 // No settings on purpose. The room and its light can be replaced in 🎨 (room, roomLight).
 //
@@ -320,6 +322,37 @@
     const far = toCanvas(px, (c, x, y) => { const b = band(x, y); return c && b < 0.7 ? lit(rgb(c), b * 0.75) : null; });
     const both = document.createElement('canvas'); both.width = PW; both.height = PH;
     { const g = both.getContext('2d'); g.drawImage(near, 0, 0); g.drawImage(far, 0, 0); }
+    // The same two lights for any room image (the repo's room.png or one replaced in 🎨): built once
+    // per image from its own pixels, so the flicker always matches the art.
+    const lightCache = new Map();
+    function lightOf(img) {
+      if (!img) return { near, far, both };
+      if (lightCache.has(img)) return lightCache.get(img);
+      const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const src = document.createElement('canvas'); src.width = w; src.height = h;
+      const sg = src.getContext('2d'); sg.drawImage(img, 0, 0);
+      const d = sg.getImageData(0, 0, w, h).data;
+      const layer = (wantNear) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'), out = g.createImageData(w, h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (d[i + 3] < 128) continue;
+          const b = band(Math.floor(x * PW / w), Math.floor(y * PH / h));
+          if ((b >= 0.7) !== wantNear) continue;
+          const v = lit([d[i], d[i + 1], d[i + 2]], b * 0.75);
+          out.data[i] = v[0]; out.data[i + 1] = v[1]; out.data[i + 2] = v[2]; out.data[i + 3] = 255;
+        }
+        g.putImageData(out, 0, 0);
+        return c;
+      };
+      const L = { near: layer(true), far: layer(false) };
+      L.both = document.createElement('canvas'); L.both.width = w; L.both.height = h;
+      { const g = L.both.getContext('2d'); g.drawImage(L.near, 0, 0); g.drawImage(L.far, 0, 0); }
+      lightCache.set(img, L);
+      return L;
+    }
+
     // Flicker: each light chases a random target that changes many times a second.
     const flick = (speed) => ({ v: 0.5, target: 0.5, t: 0, speed });
     const fl = [flick(9), flick(6)];
@@ -352,10 +385,11 @@
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
         ctx.drawImage(lightImg, 0, 0, W, H);
       } else {
+        const L = lightOf(baseImg);                                      // the room's own bright pixels
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(near, 0, 0, W, H);
+        ctx.drawImage(L.near, 0, 0, W, H);
         ctx.globalAlpha = Math.min(1, 0.15 + 0.85 * (k2 * 0.6 + k1 * 0.4) + boost);
-        ctx.drawImage(far, 0, 0, W, H);
+        ctx.drawImage(L.far, 0, 0, W, H);
       }
       // Fury: the room turns red, then speed lines shoot up.
       if (furyMix > 0) {
@@ -395,7 +429,7 @@
       g.fillRect(-r * 2, -r * 2, r * 4, r * 4); }
     function drawVignette(ctx) { ctx.drawImage(vignette, 0, 0); }
 
-    return { draw, drawVignette, base, light: both, PW, PH };
+    return { draw, drawVignette, base, light: both, lightOf, PW, PH };
   }
 
   window.EmberRoom = { create };

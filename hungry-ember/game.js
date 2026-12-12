@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 36;
+const BUILD = 37;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -26,7 +26,7 @@ const CONFIG = {
     blinkEvery: 3.5,
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
-    rimColor: '#45dcff', rimWidth: 22, rimSide: 1, holeColor: '#1a0b3d',
+    rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
@@ -37,11 +37,11 @@ const CONFIG = {
     furyMouth: 0.9, furyEyes: 1.1,
     chewsMin: 2, chewsMax: 3, chewTime: 0.24, chewOpen: 0.45,
     biteSparks: 2,
-    biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#7ff6ff', popEdge: '#2b1470',
+    biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffe066', popEdge: '#a8300a',
     sparks: 15,
     glow: 0.16,
     eatBrightness: 1, eatGlow: 0.15, heatPerFeed: 0.4, heatDecay: 0.35,
-    palette: ['#000000', '#1c0b40', '#7a2bd0', '#c03ee0', '#f05ad8', '#e292fe', '#ffc8f4', '#fff2ff'],
+    palette: ['#000000', '#3a0a04', '#9a1c08', '#d83a0c', '#f56e14', '#ffa62a', '#ffd95a', '#fff6d2'],
     seed: 7,
   },
   food: {
@@ -71,7 +71,7 @@ const CONFIG = {
   },
   chewDamage: 3,
   perfectRadius: 34,
-  perfectRing: { color: '#7ff6ff', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
+  perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
   throw: {
     minTime: 0.6, maxTime: 0.85,      // flight time of a log, in seconds (random in between)
     arcMin: 50, arcMax: 130,          // how high the log arcs on the way, in game units
@@ -298,7 +298,7 @@ const ASSETS = [
   ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
   { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
-  { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere)', size: `${room.PW}×${room.PH}, same as the room`, draw: fitDraw(room.light) },
+  { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere). Leave it empty: it is then made from the room image', size: `${room.PW}×${room.PH}, same as the room`, draw: (c, w, h) => fitDraw(room.lightOf(assetImg('room')).both)(c, w, h) },
 ];
 if (window.AssetPanel) {
   AssetPanel.init({
@@ -713,7 +713,7 @@ function drawHud() {
     const k = p.age / 0.9;
     ctx.globalAlpha = 1 - k * k;
     const sz = (p.big ? 28 : 22) + (k < 0.15 ? (0.15 - k) * 60 : 0);
-    outlinedText(p.text, p.x, p.y - k * 40, sz, p.big ? '#7ff6ff' : '#ffcf3f');
+    outlinedText(p.text, p.x, p.y - k * 40, sz, p.big ? '#fff0a0' : '#ffcf3f');
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
@@ -765,7 +765,7 @@ function frame() {
   // The living room, its flickering firelight, and the Fury look (red room, speed lines).
   room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'));
   // Ground shadow under the fire.
-  ctx.fillStyle = 'rgba(8,0,24,0.5)';
+  ctx.fillStyle = 'rgba(24,6,2,0.5)';
   ctx.beginPath();
   ctx.ellipse(FIRE_X, FIRE_Y, CONFIG.fire.width * CONFIG.fire.pixelScale * 0.32, 8, 0, 0, Math.PI * 2);
   ctx.fill();
