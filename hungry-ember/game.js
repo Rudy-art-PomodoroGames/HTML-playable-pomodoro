@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 52;
+const BUILD = 53;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -103,7 +103,7 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.46, iconSize: 0.6, badgeSize: 0.5, priceY: 0.81, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
+  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.46, iconSize: 0.5, badgeSize: 0.5, priceY: 0.81, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, add: 1 },             // +damage per tap
     food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9 },      // time between food arrivals × mult
@@ -1035,14 +1035,14 @@ function frame() {
     lastCheatSize = CONFIG.cheat.size;
     document.documentElement.style.setProperty('--cheat', String(lastCheatSize / W));
   }
-  if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // bottom left
+  if (CONFIG.showStats && document.body.classList.contains('tools-on')) {   // left, middle of the screen
     ctx.font = `600 11px ${gameFont()}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7fe8ff';
-    ctx.fillText(`fire ${fire.renderMs.toFixed(2)} ms`, 10, H - 44);
+    ctx.fillText(`fire ${fire.renderMs.toFixed(2)} ms`, 10, H / 2 - 15);
     ctx.fillStyle = '#e2d8ff';
-    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @${CONFIG.fire.fps}fps`, 10, H - 29);
-    ctx.fillText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 10, H - 14);
+    ctx.fillText(`grid ${Math.round(CONFIG.fire.width * CONFIG.fire.resolution)}×${Math.round(CONFIG.fire.height * CONFIG.fire.resolution)} @${CONFIG.fire.fps}fps`, 10, H / 2);
+    ctx.fillText(`CPU ${cpuPct < 10 ? cpuPct.toFixed(1) : Math.round(cpuPct)}%`, 10, H / 2 + 15);
   }
   ctx.globalAlpha = 0.4;
   ctx.font = `11px ${gameFont()}`;
