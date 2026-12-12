@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 50;
+const BUILD = 51;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -74,7 +74,7 @@ const CONFIG = {
   chewDamage: 3,
   idle: { damage: 1, every: 1 },
   att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
-  coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 0 },   // coin popping out of the mouth when a food is eaten
+  coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: -40 },   // coin popping out of the mouth when a food is eaten
   puff: { scale: 3 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
