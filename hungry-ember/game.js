@@ -5,14 +5,14 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 53;
+const BUILD = 54;
 
 // ---- Tunable values -------------------------------------------------------
 
 const CONFIG = {
   fire: {
     width: 36, height: 48,
-    pixelScale: 5,
+    pixelScale: 4.5,
     resolution: 2,
     fps: 20,
     bodyRadius: 0.34,
@@ -59,6 +59,7 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
+  textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
   foods: {
@@ -221,6 +222,7 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.add': 'Auto attack upgrade: damage added to each auto hit per level (on top of idle.damage).',
+  textOutline: 'Outline colour of every text in the game (art guideline: one outline colour for all texts).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
   'att.valueSize': 'Damage text: size of the damage number under ATT.',
@@ -515,8 +517,8 @@ const foodMult = () => CONFIG.upgrades.food.mult ** levels.food;
 const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].growth ** levels[k]);
 function buy(i) {
   const k = UPGRADES[i], p = price(k);
+  if (count < p) return false;                                  // greyed out: no bounce
   pressIdx = i; press = 1;
-  if (count < p) return false;
   count -= p; levels[k]++;
   const r = panelRect(i);
   popup('UP!', r.x + r.w / 2, r.y - 6);
@@ -614,8 +616,8 @@ function drawHits() {
   for (const t of hits) {
     const k = t.age / Math.max(0.01, a.life), y = t.y - k * a.rise, pop = k < 0.12 ? 1 + (0.12 - k) * 3 : 1;
     ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
-    pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), a.color, '#000000', 1.5);
-    pixelText(String(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, '#000000', 2);
+    pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), a.color, CONFIG.textOutline, 1.5);
+    pixelText(String(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, CONFIG.textOutline, 2);
   }
   ctx.restore();
 }
@@ -898,7 +900,7 @@ function drawPile() {
 // ---- Drawing --------------------------------------------------------------------
 
 function outlinedText(text, x, y, size, fill) {
-  pixelText(text, x, y, size, fill, '#1a0b3d', Math.max(1, Math.round(size / 13)));
+  pixelText(text, x, y, size, fill, CONFIG.textOutline, Math.max(1, Math.round(size / 13)));
 }
 
 // Text in the pixel font with a hard 1-step outline (no soft stroke), like pixel UI text.
@@ -922,7 +924,7 @@ function drawShop() {
     ctx.imageSmoothingEnabled = img.width > r.w * 1.5;
     ctx.drawImage(img, r.x, y, r.w, r.h);
     const cx = r.x + r.w / 2;
-    pixelText(CONFIG.upgrades[k].title, cx, y + r.h * s.titleY, s.titleSize, '#ffffff', '#4a2a1c', 1);
+    pixelText(CONFIG.upgrades[k].title, cx, y + r.h * s.titleY, s.titleSize, '#ffffff', CONFIG.textOutline, 1);
     // icon
     const is = r.w * s.iconSize, iy = y + r.h * s.iconY, bs = is * s.badgeSize;
     const icon = (key) => { const im = assetImg(key) || iconFallback(key.replace('icon-', '')); const k2 = Math.min(is / im.width, is / im.height);
@@ -931,7 +933,7 @@ function drawShop() {
       ctx.imageSmoothingEnabled = true; ctx.drawImage(im, cx + is / 2 - im.width * k2 * 0.7, iy - is / 2 - im.height * k2 * 0.25, im.width * k2, im.height * k2); };
     if (k === 'att') icon('icon-sword');
     else if (k === 'food') { const sk = stageKey(); drawFood(sk, cx, iy, is / 12 / Math.max(1, foodSize(sk) ** 0.5), 0); timer(); }
-    else { icon('icon-flame'); if (k === 'autoTime') timer(); else pixelText('ATT', cx + is / 2 - bs * 0.3, iy - is / 2 + bs * 0.25, Math.round(bs * 0.7), '#ffffff', '#000000', 1); }
+    else { icon('icon-flame'); if (k === 'autoTime') timer(); else pixelText('ATT', cx + is / 2 - bs * 0.3, iy - is / 2 + bs * 0.25, Math.round(bs * 0.7), '#ffffff', CONFIG.textOutline, 1); }
     // green button (sinks when tapped), then the price on it: coin + number
     const bi = assetImg('upgrade-button') || iconFallback('button'), bw = r.w * s.buttonWidth, bh = bw * bi.height / bi.width;
     const py = y + r.h * s.priceY + sink;
@@ -942,7 +944,7 @@ function drawShop() {
     const tw = ctx.measureText(txt).width, cs = s.priceSize * 0.9, gap = 3, x0 = cx - (cs + gap + tw) / 2;
     drawCoinFrame(ci, coinFrames(ci), 0, x0 + cs / 2, py, cs);
     ctx.textAlign = 'left';
-    pixelText(txt, x0 + cs + gap, py, s.priceSize, '#ffffff', '#0c4110', 1);
+    pixelText(txt, x0 + cs + gap, py, s.priceSize, '#ffffff', CONFIG.textOutline, 1);
     ctx.textAlign = 'center';
   });
   ctx.restore();
