@@ -380,7 +380,22 @@
       ctx.restore();
     }
 
-    return { draw, base, light: both, PW, PH };
+    // Vignette: a dark, soft edge around the screen that pulls the eye to the fire. Built once.
+    const vignette = document.createElement('canvas'); vignette.width = W; vignette.height = H;
+    { const g = vignette.getContext('2d');
+      const cx = W / 2, cy = H * 0.52;
+      g.translate(cx, cy); g.scale(1, H / W * 0.85);               // an ellipse, taller than wide
+      const r = W * 0.78;
+      const gr = g.createRadialGradient(0, 0, r * 0.42, 0, 0, r);
+      gr.addColorStop(0, 'rgba(12,6,4,0)');
+      gr.addColorStop(0.45, 'rgba(12,6,4,0.28)');
+      gr.addColorStop(0.75, 'rgba(12,6,4,0.62)');
+      gr.addColorStop(1, 'rgba(8,4,3,0.88)');
+      g.fillStyle = gr;
+      g.fillRect(-r * 2, -r * 2, r * 4, r * 4); }
+    function drawVignette(ctx) { ctx.drawImage(vignette, 0, 0); }
+
+    return { draw, drawVignette, base, light: both, PW, PH };
   }
 
   window.EmberRoom = { create };
