@@ -5,14 +5,14 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 47;
+const BUILD = 48;
 
 // ---- Tunable values -------------------------------------------------------
 
 const CONFIG = {
   fire: {
     width: 36, height: 48,
-    pixelScale: 6,
+    pixelScale: 5,
     resolution: 2,
     fps: 20,
     bodyRadius: 0.34,
@@ -58,7 +58,8 @@ const CONFIG = {
     maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
-  vignette: 0.6,                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
+  vignette: 0.69,
+  hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
   foods: {
     match: { hp: 4, value: 1 },
@@ -102,7 +103,7 @@ const CONFIG = {
     barWidth: 170, barHeight: 12, barY: 66,
   },
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  button: { width: 180, height: 110, y: 0.885, pixel: 5, pressDepth: 2, fontSize: 57, fontWeight: 400, slice: { left: 3, top: 3, right: 3, bottom: 6 } },
+  button: { width: 150, height: 80, y: 0.885, pixel: 5, pressDepth: 2, fontSize: 46, fontWeight: 400, slice: { left: 3, top: 3, right: 3, bottom: 6 } },
   showStats: true,
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -184,6 +185,7 @@ const CONFIG_HELP = {
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
   chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
   'idle.damage': 'Idle burn: HP the flame takes off the oldest piece in its mouth on its own, without tapping. 0 = off. Pieces finished this way do not fill the Fury bar.',
+  hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
   'att.valueSize': 'Damage text: size of the damage number under ATT.',
   'att.color': 'Damage text: colour (black outline).',
@@ -865,11 +867,13 @@ function drawButton() {
 }
 
 function drawHud() {
-  // Counter: log icon + number, top centre. No glow.
+  // Counter: coin icon + total coins gained, top centre. No glow.
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
-  drawFood(stageKey(), W / 2 - 36, 30, 2 * Math.min(1.6, 1 / foodSize(stageKey()) ** 0.5), 0);
+  const ci = assetImg('coin') || coinFallback, cs = CONFIG.hudCoin;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(ci, W / 2 - 22 - cs, 30 - cs * ci.height / ci.width / 2, cs, cs * ci.height / ci.width);
   drawFuryBar();
   // Pieces waiting in the mouth.
   if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
