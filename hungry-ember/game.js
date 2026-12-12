@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 48;
+const BUILD = 49;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -198,7 +198,7 @@ const CONFIG_HELP = {
   'coin.gravity': 'Coin: gravity. Higher = falls faster.',
   'coin.bounce': 'Coin: bounciness on the floor and walls (0 = no bounce, 1 = no energy lost).',
   'coin.friction': 'Coin: sideways speed kept at each floor bounce (1 = slides forever).',
-  'coin.spin': 'Coin: how fast it spins in the air.',
+  'coin.spin': 'Coin: how fast it spins in the air (flips through the spin frames). When it stops, it lands on a front frame.',
   'coin.life': 'Coin: seconds before it disappears in a puff.',
   'coin.max': 'Coin: most coins on screen at once; the oldest puffs away early.',
   'coin.floorGap': 'Coin: the floor is this many pixels above the top of the Chew button. The sides of the screen are walls.',
@@ -329,6 +329,32 @@ function whiteOf(img) {
 const coinFallback = (() => { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
   g.fillStyle = '#7a4a10'; g.beginPath(); g.arc(8, 8, 7.5, 0, 7); g.fill(); g.fillStyle = '#f5b82a'; g.beginPath(); g.arc(8, 7.5, 6.5, 0, 7); g.fill();
   g.fillStyle = '#ffe680'; g.fillRect(5, 4, 2, 6); return c; })();
+// The coin is one horizontal strip of spin frames (frame 1 = front, also used in the counter).
+// Frames are found from the transparent gaps between them, so they don't need to be evenly spaced.
+const coinSheets = new WeakMap();
+function coinFrames(img) {
+  let sh = coinSheets.get(img);
+  if (sh) return sh;
+  const w = img.width, h = img.height, cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const a = g.getImageData(0, 0, w, h).data, col = new Uint8Array(w);
+  let top = h, bot = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 20) { col[x] = 1; if (y < top) top = y; if (y > bot) bot = y; }
+  const frames = [];
+  for (let x = 0; x < w; x++) if (col[x]) { const s0 = x; while (x < w && col[x]) x++; frames.push([s0, x]); }
+  if (!frames.length) { frames.push([0, w]); top = 0; bot = h - 1; }
+  const maxW = Math.max(...frames.map(([s0, e]) => e - s0));
+  sh = { frames, top, h: bot + 1 - top, maxW };
+  coinSheets.set(img, sh);
+  return sh;
+}
+// Draw frame f centred at (x, y); `size` = width of the widest (front) frame on screen.
+function drawCoinFrame(img, sh, f, x, y, size) {
+  const [s0, e] = sh.frames[Math.min(f, sh.frames.length - 1)], k = size / sh.maxW, fw = (e - s0) * k, fh = sh.h * k;
+  ctx.imageSmoothingEnabled = sh.maxW > size * 1.5;              // big art shrunk down: smooth; small pixel art: crisp
+  ctx.drawImage(img, s0, sh.top, e - s0, sh.h, x - fw / 2, y - fh / 2, fw, fh);
+}
 const PUFF = { w: 32, h: 28, cols: 4, frames: 13, fps: 30, pivot: [16, 16] };
 const puffFallback = (() => { const c = document.createElement('canvas'); c.width = PUFF.w * PUFF.cols; c.height = PUFF.h * Math.ceil(PUFF.frames / PUFF.cols); const g = c.getContext('2d');
   for (let i = 0; i < PUFF.frames; i++) { const u = i / PUFF.frames, r = 3 + 8 * Math.sin(u * Math.PI); if (r < 1) continue;
@@ -343,7 +369,7 @@ const ASSETS = [
   ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
   { key: 'button', label: 'Chew button: a pixel-art 9-slice (corners and edges keep their size, the middle stretches; ⚙ button.slice sets the borders)', size: '25×27 art pixels', draw: (c, w, h) => fitDraw(buttonFallback)(c, w, h) },
-  { key: 'coin', label: 'Coin: the currency, spat out of the mouth when a food is eaten', size: 'square-ish, any scale (shown at ⚙ coin.size)', draw: (c, w, h) => fitDraw(coinFallback)(c, w, h) },
+  { key: 'coin', label: 'Coin spin: one horizontal strip of frames with transparent gaps between them (frame 1 = front, also used in the counter at the top)', size: 'any frame count and scale (front frame shown at ⚙ coin.size)', draw: (c, w, h) => fitDraw(coinFallback)(c, w, h) },
   { key: 'puff', label: 'Puff: sprite sheet of the cloud puff when a coin disappears (13 frames of 32×28, 4 per row, 30 fps)', size: '128×112', draw: (c, w, h) => fitDraw(puffFallback)(c, w, h) },
   { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
   { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere). Leave it empty: it is then made from the room image', size: `${room.PW}×${room.PH}, same as the room`, draw: (c, w, h) => fitDraw(room.lightOf(assetImg('room')).both)(c, w, h) },
@@ -488,12 +514,11 @@ function updateCoins(dt) {
   for (let i = hits.length - 1; i >= 0; i--) if ((hits[i].age += dt) >= CONFIG.att.life) hits.splice(i, 1);
 }
 function drawCoins() {
-  const c = CONFIG.coin, img = assetImg('coin') || coinFallback, w = c.size, h = w * img.height / img.width;
+  const c = CONFIG.coin, img = assetImg('coin') || coinFallback, sh = coinFrames(img);
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
   for (const k of coins) {
-    const sx = Math.max(0.15, Math.abs(Math.cos(k.a)));          // spinning: squash on x
-    ctx.drawImage(img, k.x - (w * sx) / 2, k.y - h / 2, w * sx, h);
+    const n = sh.frames.length, f = ((Math.floor((k.a / (Math.PI * 2)) * n) % n) + n) % n;   // spin = flip through the frames
+    drawCoinFrame(img, sh, f, k.x, k.y, c.size);
   }
   const sheet = assetImg('puff') || puffFallback, ps = CONFIG.puff.scale;
   ctx.imageSmoothingEnabled = false;
@@ -871,9 +896,8 @@ function drawHud() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   outlinedText(String(count), W / 2 - 10, 31, 26, '#ffcf3f');
-  const ci = assetImg('coin') || coinFallback, cs = CONFIG.hudCoin;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(ci, W / 2 - 22 - cs, 30 - cs * ci.height / ci.width / 2, cs, cs * ci.height / ci.width);
+  const ci = assetImg('coin') || coinFallback;
+  drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
   // Pieces waiting in the mouth.
   if (pile.length) { ctx.textAlign = 'right'; outlinedText(`in mouth: ${pile.length}`, W - 12, 30, 14, '#e2d8ff'); }
