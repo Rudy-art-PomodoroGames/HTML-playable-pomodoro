@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown in the corner. Bump it with the ?v= in index.html on every push.
-const BUILD = 45;
+const BUILD = 46;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -71,7 +71,10 @@ const CONFIG = {
     chair: { hp: 2200, value: 600 },
   },
   chewDamage: 3,
-  idle: { damage: 1, every: 1 },     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
+  idle: { damage: 1, every: 1 },
+  att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
+  coin: { size: 24, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: 20 },   // coin popping out of the mouth when a food is eaten
+  puff: { scale: 1.5 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
   throw: {
@@ -181,6 +184,23 @@ const CONFIG_HELP = {
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
   chewDamage: 'Damage each tap does to the oldest piece in the mouth. Food HP ÷ Chew Damage = taps per piece.',
   'idle.damage': 'Idle burn: HP the flame takes off the oldest piece in its mouth on its own, without tapping. 0 = off. Pieces finished this way do not fill the Fury bar.',
+  'att.size': 'Damage text: size of the word ATT.',
+  'att.valueSize': 'Damage text: size of the damage number under ATT.',
+  'att.color': 'Damage text: colour (black outline).',
+  'att.life': 'Damage text: seconds it stays on screen.',
+  'att.rise': 'Damage text: how far it floats up while fading.',
+  'att.spread': 'Damage text: random left/right spread around the mouth, so hits do not stack.',
+  'coin.size': 'Coin: size on screen (width).',
+  'coin.speed': 'Coin: how hard it is spat out of the mouth.',
+  'coin.spread': 'Coin: sideways spread of the spit (0 = straight up, 1 = wide).',
+  'coin.gravity': 'Coin: gravity. Higher = falls faster.',
+  'coin.bounce': 'Coin: bounciness on the floor and walls (0 = no bounce, 1 = no energy lost).',
+  'coin.friction': 'Coin: sideways speed kept at each floor bounce (1 = slides forever).',
+  'coin.spin': 'Coin: how fast it spins in the air.',
+  'coin.life': 'Coin: seconds before it disappears in a puff.',
+  'coin.max': 'Coin: most coins on screen at once; the oldest puffs away early.',
+  'coin.floorGap': 'Coin: the floor is this many pixels above the top of the Chew button. The sides of the screen are walls.',
+  'puff.scale': 'Puff: size of the cloud puff when a coin disappears (1 = 32×28 art pixels).',
   'idle.every': 'Idle burn: seconds between two idle hits (1 = once a second). Lower = faster.',
   'perfectRing.color': 'Colour of the glowing ring that pops around the flame on a Perfect.',
   'perfectRing.time': 'How long the Perfect ring lasts, in seconds.',
@@ -270,7 +290,7 @@ if (window.SettingsPanel) {
     sliders: { vignette: [0, 1, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    onRestart: () => { hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -303,6 +323,15 @@ function whiteOf(img) {
   return w;
 }
 
+// Fallbacks drawn in code if coin.png / puff.png are missing.
+const coinFallback = (() => { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
+  g.fillStyle = '#7a4a10'; g.beginPath(); g.arc(8, 8, 7.5, 0, 7); g.fill(); g.fillStyle = '#f5b82a'; g.beginPath(); g.arc(8, 7.5, 6.5, 0, 7); g.fill();
+  g.fillStyle = '#ffe680'; g.fillRect(5, 4, 2, 6); return c; })();
+const PUFF = { w: 32, h: 28, cols: 4, frames: 13, fps: 30, pivot: [16, 16] };
+const puffFallback = (() => { const c = document.createElement('canvas'); c.width = PUFF.w * PUFF.cols; c.height = PUFF.h * Math.ceil(PUFF.frames / PUFF.cols); const g = c.getContext('2d');
+  for (let i = 0; i < PUFF.frames; i++) { const u = i / PUFF.frames, r = 3 + 8 * Math.sin(u * Math.PI); if (r < 1) continue;
+    g.fillStyle = '#e8e4f4'; g.beginPath(); g.arc((i % PUFF.cols) * PUFF.w + PUFF.pivot[0], Math.floor(i / PUFF.cols) * PUFF.h + PUFF.pivot[1], r, 0, 7); g.fill(); }
+  return c; })();
 const fitDraw = (img) => (c, w, h) => {
   c.imageSmoothingEnabled = false;
   const sc = Math.min(w / img.width, h / img.height);
@@ -312,6 +341,8 @@ const ASSETS = [
   ...EmberFoods.ORDER.map((k, i) => ({ key: 'food-' + k, label: `Food ${i + 1}: ${FOODS[k].name} (4 frames side by side: normal, bitten 1, 2, 3)`,
     size: `${FOODS[k].w * FOOD_FRAMES}×${FOODS[k].h} (4 frames of ${FOODS[k].w}×${FOODS[k].h}), any scale`, draw: fitDraw(FOODS[k].strip) })),
   { key: 'button', label: 'Chew button: a pixel-art 9-slice (corners and edges keep their size, the middle stretches; ⚙ button.slice sets the borders)', size: '25×27 art pixels', draw: (c, w, h) => fitDraw(buttonFallback)(c, w, h) },
+  { key: 'coin', label: 'Coin: the currency, spat out of the mouth when a food is eaten', size: 'square-ish, any scale (shown at ⚙ coin.size)', draw: (c, w, h) => fitDraw(coinFallback)(c, w, h) },
+  { key: 'puff', label: 'Puff: sprite sheet of the cloud puff when a coin disappears (13 frames of 32×28, 4 per row, 30 fps)', size: '128×112', draw: (c, w, h) => fitDraw(puffFallback)(c, w, h) },
   { key: 'room', label: 'Room background (the living room)', size: `${room.PW}×${room.PH}, any scale (shown at 360×560)`, draw: fitDraw(room.base) },
   { key: 'roomLight', label: 'Room light: the bright pixels the fire throws on the room, added on top with a flickering opacity (transparent elsewhere). Leave it empty: it is then made from the room image', size: `${room.PW}×${room.PH}, same as the room`, draw: (c, w, h) => fitDraw(room.lightOf(assetImg('room')).both)(c, w, h) },
 ];
@@ -379,6 +410,9 @@ const popups = [];  // floating texts: "+1", "Perfect!"
 const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
 let idleT = 0;      // time since the last idle burn
+const hits = [];    // damage texts: "ATT" + value
+const coins = [];   // coins bouncing on screen: { x, y, vx, vy, a, age, rest }
+const puffs = [];   // cloud puffs: { x, y, age }
 let nextArrival = 0.6;
 let lastMouthScreen = null;
 
@@ -411,6 +445,70 @@ function mouthScreen() {
 function popup(text, x, y, big) {
   if (furyOn) for (let i = popups.length - 1; i >= 0; i--) if (popups[i].text === text) popups.splice(i, 1);   // mashing: newest only, no pile-up
   popups.push({ text, x, y, age: 0, big: !!big });
+}
+
+// Damage text near the mouth: "ATT" with the damage under it (never "-HP": the fire is not the one losing HP).
+function hit(v, m) {
+  const a = CONFIG.att;
+  hits.push({ v, x: m.x + (Math.random() * 2 - 1) * a.spread, y: m.y - 30, age: 0 });
+}
+// A coin spat out of the mouth, bouncing on the screen sides and on a floor above the button.
+function spawnCoin(m) {
+  const c = CONFIG.coin;
+  while (coins.length >= Math.max(1, c.max)) { const o = coins.shift(); puffs.push({ x: o.x, y: o.y, age: 0 }); }
+  const ang = -Math.PI / 2 + (Math.random() * 2 - 1) * c.spread, sp = c.speed * rand(0.8, 1.15);
+  coins.push({ x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: Math.random() * 6, age: 0, rest: false });
+}
+function updateCoins(dt) {
+  const c = CONFIG.coin, r = c.size / 2, b = buttonPos();
+  const floor = b.y - b.h / 2 - c.floorGap - r;
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const k = coins[i];
+    k.age += dt;
+    if (k.age >= c.life) { coins.splice(i, 1); puffs.push({ x: k.x, y: k.y, age: 0 }); continue; }
+    if (k.rest) continue;
+    k.vy += c.gravity * dt;
+    k.x += k.vx * dt; k.y += k.vy * dt;
+    k.a += c.spin * dt * Math.min(1, Math.hypot(k.vx, k.vy) / 200);
+    if (k.x < r) { k.x = r; k.vx = Math.abs(k.vx) * c.bounce; }
+    if (k.x > W - r) { k.x = W - r; k.vx = -Math.abs(k.vx) * c.bounce; }
+    if (k.y > floor) {
+      k.y = floor; k.vy = -Math.abs(k.vy) * c.bounce; k.vx *= c.friction;
+      if (Math.abs(k.vy) < 40) { k.vy = 0; if (Math.abs(k.vx) < 8) { k.rest = true; k.a = Math.round(k.a / Math.PI) * Math.PI; } }
+    }
+  }
+  for (let i = puffs.length - 1; i >= 0; i--) if ((puffs[i].age += dt) >= PUFF.frames / PUFF.fps) puffs.splice(i, 1);
+  for (let i = hits.length - 1; i >= 0; i--) if ((hits[i].age += dt) >= CONFIG.att.life) hits.splice(i, 1);
+}
+function drawCoins() {
+  const c = CONFIG.coin, img = assetImg('coin') || coinFallback, w = c.size, h = w * img.height / img.width;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  for (const k of coins) {
+    const sx = Math.max(0.15, Math.abs(Math.cos(k.a)));          // spinning: squash on x
+    ctx.drawImage(img, k.x - (w * sx) / 2, k.y - h / 2, w * sx, h);
+  }
+  const sheet = assetImg('puff') || puffFallback, ps = CONFIG.puff.scale;
+  ctx.imageSmoothingEnabled = false;
+  for (const p of puffs) {
+    const f = Math.min(PUFF.frames - 1, Math.floor(p.age * PUFF.fps));
+    ctx.drawImage(sheet, (f % PUFF.cols) * PUFF.w, Math.floor(f / PUFF.cols) * PUFF.h, PUFF.w, PUFF.h,
+      Math.round(p.x - PUFF.pivot[0] * ps), Math.round(p.y - PUFF.pivot[1] * ps), PUFF.w * ps, PUFF.h * ps);
+  }
+  ctx.restore();
+}
+function drawHits() {
+  const a = CONFIG.att;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const t of hits) {
+    const k = t.age / Math.max(0.01, a.life), y = t.y - k * a.rise, pop = k < 0.12 ? 1 + (0.12 - k) * 3 : 1;
+    ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+    pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), a.color, '#000000', 1.5);
+    pixelText(String(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, '#000000', 2);
+  }
+  ctx.restore();
 }
 
 // Adds a swallowed piece's value (× during Fury) and fills the Fury bar (not for idle burns). Returns the value.
@@ -450,6 +548,7 @@ function swallowPiece(m, label, kind) {
   const v = gain(label === 'Perfect!', kind);
   if (label) popup(label, m.x, m.y - 70, true);
   popup(`+${v}`, m.x, m.y - (label ? 40 : 55));
+  spawnCoin(m);
   fire.swallow();
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
 }
@@ -478,10 +577,11 @@ function chewTap() {
   if (p) {
     p.hp -= CONFIG.chewDamage;
     p.blink = 0.12;
+    hit(CONFIG.chewDamage, m);
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m, undefined, p.kind);
-      else { const v = gain(false, p.kind); popup(`+${v}`, m.x + 30, m.y - 40); }
+      else { const v = gain(false, p.kind); popup(`+${v}`, m.x + 30, m.y - 40); spawnCoin(m); }
     }
   }
 }
@@ -577,11 +677,13 @@ function idleBurn(dt) {
     if (!p) { idleT = 0; return; }                                // nothing to burn: wait for food
     p.hp -= ic.damage;
     p.blink = Math.max(p.blink || 0, 0.08);
+    const m = mouthScreen();
+    hit(ic.damage, m);
     if (p.hp <= 0) {
       pile.shift();
-      const m = mouthScreen();
       const v = gain(false, p.kind, false);
       popup(`+${v}`, m.x, m.y - 55);
+      spawnCoin(m);
       fire.swallow();
     }
   }
@@ -590,6 +692,7 @@ function idleBurn(dt) {
 function updateFeeding(dt) {
   press = Math.max(0, press - dt * 6);
   idleBurn(dt);
+  updateCoins(dt);
   // Arrivals: on their own, at random intervals. Tapping never spawns food.
   nextArrival -= dt;
   if (nextArrival <= 0) {
@@ -835,7 +938,9 @@ function frame() {
     ctx.globalAlpha = 1;
   }
   room.drawVignette(ctx, CONFIG.vignette);                                       // dark soft edge on top, to focus on the fire
+  drawCoins();
   drawButton();
+  drawHits();
   drawHud();
 
   if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square
