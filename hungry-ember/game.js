@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 66;
+const BUILD = 67;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -40,7 +40,7 @@ const CONFIG = {
     biteSpeed: 260, biteDrag: 8, biteLife: 0.7, biteSpread: 140, popNoise: 260, popNoiseSize: 1, popColor: '#ffe066', popEdge: '#a8300a',
     sparks: 15,
     glow: 0,
-    eatBrightness: 1, eatGlow: 0, heatPerFeed: 0.4, heatDecay: 0.35,
+    eatBrightness: 1, eatGlow: 0.25, heatPerFeed: 0.4, heatDecay: 0.8,
     palette: ['#000000', '#3a0a04', '#9a1c08', '#d83a0c', '#f56e14', '#ffa62a', '#ffd95a', '#fff6d2'],
     seed: 7,
   },
@@ -77,7 +77,7 @@ const CONFIG = {
   chewDamage: 1,
   idle: { damage: 1, every: 1 },
   att: { size: 16, valueSize: 24, color: '#ffffff', tapColor: '#ffd84a', y: -78, life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
-  coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: -40 },   // coin popping out of the mouth when a food is eaten
+  coin: { size: 50, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: -40 },   // coin popping out of the mouth when a food is eaten
   puff: { scale: 3 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
   perfectRing: { color: '#fff0a0', time: 0.55, startSize: 0.45, endSize: 1.3, width: 7, brightness: 1 },
@@ -93,7 +93,7 @@ const CONFIG = {
     duration: 6,            // seconds of Fury
     valueMult: 2,           // value of everything swallowed during Fury (×)
     bonusMult: 0.5,         // end bonus = what you ate during Fury × this
-    foodDelay: 0.12,        // seconds between two arrivals during Fury (nonstop)
+    foodDelay: 0.11,        // seconds between two arrivals during Fury (nonstop)
     scale: 1.15,            // flame size during Fury (×)
     brightness: 0.8,        // flame heat during Fury, 0..1 (brighter, more glow)
     shake: 1.5,             // flame shake during Fury, in game units
