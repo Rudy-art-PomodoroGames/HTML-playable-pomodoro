@@ -388,9 +388,7 @@
       } else {
         const L = lightOf(baseImg);                                      // the room's own bright pixels
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(L.near, 0, 0, W, H);
-        ctx.globalAlpha = Math.min(1, 0.15 + 0.85 * (k2 * 0.6 + k1 * 0.4) + boost);
-        ctx.drawImage(L.far, 0, 0, W, H);
+        ctx.drawImage(L.near, 0, 0, W, H);                               // the far light was removed: only the fireplace glows
       }
       // Fury: the room turns red, then speed lines shoot up.
       if (furyMix > 0) {
