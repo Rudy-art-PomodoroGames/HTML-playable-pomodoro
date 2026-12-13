@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 71;
+const BUILD = 72;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -59,20 +59,20 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
-  uiAngle: { match: 45, paper: 0, pencil: 45, spoon: 0, book: 0, log: 45, box: 0, chair: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
+  uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
   hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
   foods: {
-    match: { hp: 4, value: 1 },
-    paper: { hp: 6, value: 3 },
-    pencil: { hp: 9, value: 6 },
-    spoon: { hp: 14, value: 15 },
-    book: { hp: 20, value: 40 },
-    log: { hp: 30, value: 100 },
-    box: { hp: 45, value: 250 },
-    chair: { hp: 70, value: 600 },
+    tin: { hp: 4, value: 1 },
+    copper: { hp: 6, value: 3 },
+    bronze: { hp: 9, value: 6 },
+    iron: { hp: 14, value: 15 },
+    steel: { hp: 20, value: 40 },
+    silver: { hp: 30, value: 100 },
+    gold: { hp: 45, value: 250 },
+    star: { hp: 70, value: 600 },
   },
   chewDamage: 1,
   idle: { damage: 1, every: 1 },
@@ -107,7 +107,7 @@ const CONFIG = {
     thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 1, textSize: 13,   // the vertical thermometer on the left
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
-    need: [100, 150, 200, 250, 300, 400, 500],   // foods to eat to go 1→2 (match→paper), 2→3, … 7→8
+    need: [100, 150, 200, 250, 300, 400, 500],   // foods to eat to go 1→2 (tin can→copper pan), 2→3, … 7→8
     y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
@@ -183,8 +183,8 @@ const CONFIG_HELP = {
   'fire.seed': 'Changes the flame pattern without changing its style.',
   'food.minDelay': 'Shortest time between two food arrivals, in seconds. Food arrives on its own; tapping doesn\'t spawn it.',
   'food.maxDelay': 'Longest time between two food arrivals, in seconds. Each arrival picks a time in between.',
-  stage: 'Starting food: 1 match, 2 paper ball, 3 pencil, 4 wooden horse, 5 book, 6 log, 7 cardboard box, 8 wooden chair. The milestones then move it up as you eat. Moving it jumps there now.',
-  ...Object.fromEntries(['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'].flatMap((k) => [
+  stage: 'Starting food: 1 tin can, 2 copper pan, 3 bronze bell, 4 horseshoe, 5 wrench, 6 silver teapot, 7 gold trophy, 8 meteorite. The milestones then move it up as you eat. Moving it jumps there now.',
+  ...Object.fromEntries(EmberFoods.ORDER.flatMap((k) => [
     [`foods.${k}.hp`, `HP of the ${k}: each tap removes Chew Damage from the oldest piece in the mouth. Applies to the next arrival.`],
     [`foods.${k}.value`, `Added to the counter when a ${k} is swallowed (or eaten with a Perfect).`],
   ])),
@@ -297,7 +297,7 @@ const CONFIG_HELP = {
   'throw.arcMin': 'Lowest arc of a thrown log, in game units.',
   'throw.arcMax': 'Highest arc of a thrown log. Each throw picks a height in between.',
   'throw.spin': 'Fastest spin of a flying log. Each throw spins a random amount up to this, either way.',
-  'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels. Other foods scale with their size (a match is smaller, a chair bigger).',
+  'throw.colliderRadius': 'Size of the log for the flame (how big a dent it makes), in fire pixels. Other foods scale with their size (a tin can is smaller, a meteorite bigger).',
   'fury.perSwallow': 'Fury bar: % filled by each piece swallowed (normal play only).',
   'fury.perPerfect': 'Fury bar: % filled by a piece swallowed with a Perfect tap (normal play only).',
   'fury.duration': 'How long Fury lasts, in seconds. The bar drains as a timer.',
@@ -319,7 +319,7 @@ const CONFIG_HELP = {
   'fury.thermoY': 'Fury thermometer: vertical position of its centre (0 = top, 1 = bottom).',
   'fury.thermoHeight': 'Fury thermometer: height, in game units (FURY is written vertically above it).',
   'fury.textSize': 'Fury thermometer: size of the letters of FURY.',
-  'milestones.need': 'Foods to eat to reach each next food: the 1st number takes you from match to paper ball, the 2nd from paper ball to pencil, and so on (7 numbers).',
+  'milestones.need': 'Foods to eat to reach each next food: the 1st number takes you from tin can to copper pan, the 2nd from copper pan to bronze bell, and so on (7 numbers).',
   'milestones.y': 'Milestone bar: height on the screen, in game units from the top.',
   'milestones.width': 'Milestone bar: width (from the 1st to the 3rd badge centre).',
   'milestones.barHeight': 'Milestone bar: height of the bar.',
@@ -374,11 +374,12 @@ const fire = EmberFire.create(CONFIG.fire);
 // ---- Foods (the 8 stages of level 1) and the room, built pixel by pixel; replaceable in 🎨 ----
 
 const FOODS = EmberFoods.build();           // key -> { name, sprite, strip (4 frames), w, h }
-// The new art is bolder: the match and the pencil are drawn a bit wider than the old pixel-built ones.
-for (const [k, w] of Object.entries({ match: 38, pencil: 46, spoon: 34 })) FOODS[k].w = w;
+// On-screen width of each metal object, in sprite pixels (3 per game pixel); its height follows its art.
+const REF_W = 42;                             // the old log's width: the reference size (colliders, icons)
+for (const [k, w] of Object.entries({ tin: 18, copper: 36, bronze: 30, iron: 30, steel: 44, silver: 36, gold: 34, star: 36 })) FOODS[k].w = w;
 const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
-const LOG_GW = FOODS.log.w / FOOD_RES;      // the log's width in game pixels (14): reference size
+const LOG_GW = REF_W / FOOD_RES;            // the reference width in game pixels (14)
 const room = EmberRoom.create(W, H);
 // The food arriving now: 1..8, starts at CONFIG.stage and moves up with the milestones.
 let stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))), stageEaten = 0, cfgStage = CONFIG.stage;
@@ -599,7 +600,7 @@ function foodImage(k) {
 }
 
 // Draw one food frame centred at (x, y). `px` = size of one game pixel, `scale` shrinks it (pile),
-// `frame` 0..3 = bite stage, `white` = hit flash. Each food keeps its own size (match small, chair big).
+// `frame` 0..3 = bite stage, `white` = hit flash. Each food keeps its own size (tin can small, meteorite big).
 const uiRot = (k) => ((CONFIG.uiAngle && CONFIG.uiAngle[k]) || 0) * Math.PI / 180;   // a food's tilt in the UI
 function drawFood(k, x, y, px, rot, frame = 0, scale = 1, white = false) {
   const img = foodImage(k);
@@ -613,7 +614,7 @@ function drawFood(k, x, y, px, rot, frame = 0, scale = 1, white = false) {
   ctx.restore();
 }
 // Size of a food compared to the log (for colliders), from its biggest side.
-const foodSize = (k) => { const img = foodImage(k), h = FOODS[k].w * img.height / (img.width / FOOD_FRAMES); return Math.max(FOODS[k].w, h) / FOODS.log.w; };
+const foodSize = (k) => { const img = foodImage(k), h = FOODS[k].w * img.height / (img.width / FOOD_FRAMES); return Math.max(FOODS[k].w, h) / REF_W; };
 
 // ---- Haptics -------------------------------------------------------------------
 // Android: navigator.vibrate. iPhone (any browser, they all use Safari's engine): there is
@@ -1382,7 +1383,7 @@ window.feed = { get fury() { return { meter: furyMeter, on: furyOn, t: furyT, ea
 requestAnimationFrame(frame);
 
 // Cheat panel (🕹): testing shortcuts. Fill Fury starts Fury right away; Next food / Food pick the
-// stage (1 match … 8 chair) to review the foods. Each closes the panel.
+// stage (1 tin can … 8 meteorite) to review the foods. Each closes the panel.
 const closeCheats = () => document.querySelector('.cp-overlay .cp-head button').click();
 function setStage(n) {
   stage = Math.max(1, Math.min(8, Math.round(n))); stageEaten = 0;

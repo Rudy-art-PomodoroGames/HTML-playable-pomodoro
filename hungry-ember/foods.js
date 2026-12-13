@@ -3,11 +3,13 @@
 // the fire's default pixel scale), so sizes compare honestly: a match is small, a chair is big.
 // Each food also gets a strip of 4 frames: normal, bitten once, twice, three times.
 //
-// EmberFoods.ORDER = ['match', ...]; EmberFoods.build() -> { key: { name, sprite, strip, w, h } }
+// EmberFoods.ORDER = ['tin', ...]; EmberFoods.build() -> { key: { name, sprite, strip, w, h } }
 
 (function () {
-  const ORDER = ['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'];
-  const NAMES = { match: 'Match', paper: 'Paper ball', pencil: 'Pencil', spoon: 'Wooden horse', book: 'Book', log: 'Log', box: 'Cardboard box', chair: 'Wooden chair' };
+  // The 8 metal objects (one per metal). The pictures are the Layer art in assets/food-<key>.png;
+  // the pixel-built wooden foods below are only a fallback when a picture is missing.
+  const ORDER = ['tin', 'copper', 'bronze', 'iron', 'steel', 'silver', 'gold', 'star'];
+  const NAMES = { tin: 'Tin can', copper: 'Copper pan', bronze: 'Bronze bell', iron: 'Horseshoe', steel: 'Wrench', silver: 'Silver teapot', gold: 'Gold trophy', star: 'Meteorite' };
   const OUTLINE = '#2a1409';
   const hsh = (x, y, s = 0) => { let n = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
@@ -179,7 +181,7 @@
     return s.finish();
   }
 
-  const MAKERS = { match, paper, pencil, spoon, book, log, box, chair };
+  const MAKERS = { tin: match, copper: paper, bronze: pencil, iron: spoon, steel: book, silver: log, gold: box, star: chair };
 
   // 4 frames side by side: normal, then 1, 2, 3 bites (scallops of 3 circles) taken from the edges.
   function strip(sprite) {

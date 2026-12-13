@@ -4,18 +4,18 @@ Drop art here with these exact file names (WebP or PNG). Anything missing uses t
 
 | File | What it is | Size |
 | --- | --- | --- |
-| `food-match` | Food 1: match. **4 frames side by side**: normal, bitten once, twice, three times | 4 frames of 30×8 |
-| `food-paper` | Food 2: crumpled paper ball, 4 frames | 4 frames of 20×19 |
-| `food-pencil` | Food 3: pencil, 4 frames | 4 frames of 44×9 |
-| `food-spoon` | Food 4: wooden spoon, 4 frames | 4 frames of 44×14 |
-| `food-book` | Food 5: book, 4 frames | 4 frames of 30×27 |
-| `food-log` | Food 6: log, 4 frames | 4 frames of 42×24 |
-| `food-box` | Food 7: cardboard box, 4 frames | 4 frames of 36×33 |
-| `food-chair` | Food 8: wooden chair, 4 frames | 4 frames of 34×46 |
+| `food-tin` | Metal object 1: tin can (Layer art). **One picture**, transparent; the game cuts the 3 bite stages | any scale |
+| `food-copper` | Metal object 2: copper pan | any scale |
+| `food-bronze` | Metal object 3: bronze bell | any scale |
+| `food-iron` | Metal object 4: horseshoe | any scale |
+| `food-steel` | Metal object 5: wrench | any scale |
+| `food-silver` | Metal object 6: silver teapot | any scale |
+| `food-gold` | Metal object 7: gold trophy | any scale |
+| `food-star` | Metal object 8: meteorite (star metal) | any scale |
 | `room` | The living room background. **In the repo**: `room.png` (the cozy stone fireplace) | 90×140 (shown at 360×560), any scale |
 | `roomLight` | Optional. The room's firelight: only the bright pixels, transparent elsewhere, added on top with a flickering opacity. Leave it out: the game makes it from `room` | Same size as `room` |
 
-Food sizes are in sprite pixels (3 per game pixel): keep the same density so a match stays small and a chair big.
+The size on screen of each metal object is set in game.js (width in sprite pixels, 3 per game pixel). The old wooden foods are kept in `assets/wood/`.
 Add `.webp` or `.png` to the names. Easiest way to get them right: in the game, open 🎨, tap **Replace** to try your art, then **Download**.
 
 Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `Jersey10-OFL.txt`). Replace it in 🎨 → Game font.
