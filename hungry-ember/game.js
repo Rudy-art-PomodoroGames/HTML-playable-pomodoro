@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 70;
+const BUILD = 71;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -363,6 +363,7 @@ if (window.SettingsPanel) {
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
     restartLabel: 'Reset progress',
+    buttons: [{ label: 'Export save', onClick: () => exportSave() }, { label: 'Import save', onClick: () => importSave() }],
     restartConfirm: 'Reset all progress (coins, upgrades, food, Fury) to zero? Your settings are kept.',
     onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
@@ -654,10 +655,36 @@ const levels = { att: 0, food: 0, autoTime: 0, autoAtt: 0 };   // upgrade levels
 // The progress (coins, upgrade levels, current food, milestone progress, Fury bar) is kept as JSON in
 // this browser, saved every 2 s and when the page is hidden, and loaded on start. ⚙ → Reset progress clears it.
 const SAVE_KEY = 'hungry-ember.save';
+let saveBlocked = false;                  // true while an imported save is being loaded
 function saveProgress() {
+  if (saveBlocked) return;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, count, levels, stage, stageEaten, furyMeter })); } catch (e) {}
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+// ⚙ → Export save: downloads the progress as a JSON file. Import save: loads such a file and restarts with it.
+function exportSave() {
+  saveProgress();
+  const blob = new Blob([localStorage.getItem(SAVE_KEY) || '{}'], { type: 'application/json' });
+  const a = document.createElement('a'), d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(blob);
+  a.download = `hungry-ember-save-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function importSave() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json,application/json';
+  input.onchange = async () => {
+    const f = input.files && input.files[0]; if (!f) return;
+    let d = null;
+    try { d = JSON.parse(await f.text()); } catch (e) {}
+    if (!d || typeof d !== 'object' || !('count' in d)) { alert('This file is not a Hungry Ember save.'); return; }
+    saveBlocked = true;                                            // don't overwrite it on the way out
+    localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+    location.reload();
+  };
+  input.click();
+}
 (function loadProgress() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}

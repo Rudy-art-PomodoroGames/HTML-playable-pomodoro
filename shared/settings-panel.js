@@ -80,6 +80,8 @@
       border: 0; border-radius: 8px; background: #3d7a4a; color: #fff; cursor: pointer; }
     .sp-head button { flex: none; background: transparent; font-size: 20px; padding: 0 4px; }
     .sp-foot .sp-secondary { background: #2a3a2e; }
+    .sp-foot button { flex: 1 1 28%; }
+    .sp-foot .sp-extra { flex-basis: 40%; }
     .sp-json { width: 100%; box-sizing: border-box; height: 140px; margin-top: 8px; font: 12px ui-monospace, monospace;
       background: #0f1a12; color: #e8f5ea; border: 1px solid #3d5a43; border-radius: 6px; display: none; }
     .sp-hint { font-size: 12px; color: #9fc3a6; margin: 8px 0 0; }
@@ -99,7 +101,7 @@
 
   // help: { 'path.to.value': 'what it does' }. Tapping a setting's name shows it.
   // sliders: { 'path.to.value': [min, max, step] } shows those numbers as a slider instead of − / +.
-  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [], sliders = {}, restartLabel = 'Restart', restartConfirm = '' }) {
+  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [], sliders = {}, restartLabel = 'Restart', restartConfirm = '', buttons = [] }) {
     const defaults = clone(config);
     assignIn(config, load(storageKey));
     // Lets other panels (e.g. 🎨 font weight) change a value and keep it saved.
@@ -126,6 +128,7 @@
           <button class="sp-restart">${restartLabel}</button>
           <button class="sp-copy sp-secondary">Copy JSON</button>
           <button class="sp-reset sp-secondary">Reset defaults</button>
+          ${buttons.map((b, i) => `<button class="sp-extra sp-secondary" data-i="${i}">${b.label}</button>`).join('')}
         </div>
       </div>`;
     document.body.appendChild(overlay);
@@ -350,6 +353,9 @@
       setOpen(false);
       if (onRestart) onRestart();
     });
+
+    // Extra buttons a game adds to the footer (e.g. export / import its save).
+    overlay.querySelectorAll('.sp-extra').forEach((el) => el.addEventListener('click', () => buttons[+el.dataset.i].onClick()));
 
     overlay.querySelector('.sp-reset').addEventListener('click', () => {
       assignIn(config, clone(defaults));
