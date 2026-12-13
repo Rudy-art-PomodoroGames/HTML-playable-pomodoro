@@ -18,3 +18,11 @@ safety gate before building it:
 
 - Short, plain answers. One step at a time: don't dump many decisions at once.
 - When a change adds a setting, name the new setting on its own line.
+
+## Art: telling variants apart (Hungry Ember ingots and others)
+
+- Variants of one object (e.g. the many ingots) share one shape and differ by colour.
+- Two variants are different enough if they differ clearly in hue OR in luminosity (bronze vs gold:
+  same hue family, but bronze is much darker, so it reads fine). Use both levers as the set grows.
+- Make one neutral grey master in Layer, then recolour it in code with a dark / mid / light ramp,
+  so every variant keeps exactly the same shape.
