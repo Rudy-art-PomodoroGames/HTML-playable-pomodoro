@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 65;
+const BUILD = 66;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -59,7 +59,7 @@ const CONFIG = {
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.69,
-  uiAngle: { match: -45, paper: 0, pencil: -45, spoon: -45, book: 0, log: -45, box: 0, chair: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
+  uiAngle: { match: -45, paper: 0, pencil: -45, spoon: 0, book: 0, log: -45, box: 0, chair: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
   hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
@@ -76,7 +76,7 @@ const CONFIG = {
   },
   chewDamage: 1,
   idle: { damage: 1, every: 1 },
-  att: { size: 16, valueSize: 24, color: '#ffffff', life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
+  att: { size: 16, valueSize: 24, color: '#ffffff', tapColor: '#ffd84a', y: -78, life: 0.75, rise: 34, spread: 26 },   // damage text "ATT / value" on each hit
   coin: { size: 40, speed: 300, spread: 0.7, gravity: 1100, bounce: 0.55, friction: 0.8, spin: 9, life: 1.4, max: 20, floorGap: -40 },   // coin popping out of the mouth when a food is eaten
   puff: { scale: 3 },               // cloud puff when a coin disappears     // the flame burns the food in its mouth on its own: `damage` HP every `every` seconds (to upgrade later)
   perfectRadius: 34,
@@ -115,7 +115,7 @@ const CONFIG = {
   shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
-    food: { title: 'FOOD RATE', base: 15, growth: 1.7, mult: 0.9, info: 'Food is thrown to the fire on its own. Each level makes it come {pct}% faster.' },      // time between food arrivals × mult
+    food: { title: 'FOOD RATE', hidden: true, base: 15, growth: 1.7, mult: 0.9, info: 'Food is thrown to the fire on its own. Each level makes it come {pct}% faster.' },      // time between food arrivals × mult
     autoTime: { title: 'AUTO SPEED', base: 25, growth: 1.8, mult: 0.85, min: 0.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes it chew {pct}% faster.' },   // seconds between auto hits × mult
     autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes its chewing {pct}% stronger.' },    // damage per auto hit × mult per level
   },
@@ -183,7 +183,7 @@ const CONFIG_HELP = {
   'fire.seed': 'Changes the flame pattern without changing its style.',
   'food.minDelay': 'Shortest time between two food arrivals, in seconds. Food arrives on its own; tapping doesn\'t spawn it.',
   'food.maxDelay': 'Longest time between two food arrivals, in seconds. Each arrival picks a time in between.',
-  stage: 'Starting food: 1 match, 2 paper ball, 3 pencil, 4 wooden spoon, 5 book, 6 log, 7 cardboard box, 8 wooden chair. The milestones then move it up as you eat. Moving it jumps there now.',
+  stage: 'Starting food: 1 match, 2 paper ball, 3 pencil, 4 wooden horse, 5 book, 6 log, 7 cardboard box, 8 wooden chair. The milestones then move it up as you eat. Moving it jumps there now.',
   ...Object.fromEntries(['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'].flatMap((k) => [
     [`foods.${k}.hp`, `HP of the ${k}: each tap removes Chew Damage from the oldest piece in the mouth. Applies to the next arrival.`],
     [`foods.${k}.value`, `Added to the counter when a ${k} is swallowed (or eaten with a Perfect).`],
@@ -219,6 +219,7 @@ const CONFIG_HELP = {
   'shop.pressDepth': 'How far the green button sinks when tapped.',
   'shop.poorAlpha': 'Opacity of a panel you can\'t afford yet (1 = no change).',
   'upgrades.att.info': 'Text of the popup explaining this upgrade (tap the panel title). {pct} is replaced by the % of one level.',
+  ...Object.fromEntries(['att', 'food', 'autoTime', 'autoAtt'].map((k) => [`upgrades.${k}.hidden`, 'Hide this upgrade panel (the others close the gap). Its level and effect are kept.'])),
   'upgrades.att.title': 'Attack upgrade: title on the panel.',
   'upgrades.att.base': 'Attack upgrade: price of the first level, in coins.',
   'upgrades.att.growth': 'Attack upgrade: price × this at each level.',
@@ -250,7 +251,9 @@ const CONFIG_HELP = {
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
   'att.valueSize': 'Damage text: size of the damage number under ATT.',
-  'att.color': 'Damage text: colour (black outline).',
+  'att.color': 'Damage text: colour of the idle (auto) attacks (black outline).',
+  'att.tapColor': 'Damage text: colour of your tap attacks, to tell them from the idle ones.',
+  'att.y': 'Damage text: where it appears, above the mouth (negative = higher). -78 = above the eyes.',
   'att.life': 'Damage text: seconds it stays on screen.',
   'att.rise': 'Damage text: how far it floats up while fading.',
   'att.spread': 'Damage text: random left/right spread around the mouth, so hits do not stack.',
@@ -369,7 +372,7 @@ const fire = EmberFire.create(CONFIG.fire);
 
 const FOODS = EmberFoods.build();           // key -> { name, sprite, strip (4 frames), w, h }
 // The new art is bolder: the match and the pencil are drawn a bit wider than the old pixel-built ones.
-for (const [k, w] of Object.entries({ match: 38, pencil: 46, spoon: 46 })) FOODS[k].w = w;
+for (const [k, w] of Object.entries({ match: 38, pencil: 46, spoon: 34 })) FOODS[k].w = w;
 const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
 const LOG_GW = FOODS.log.w / FOOD_RES;      // the log's width in game pixels (14): reference size
@@ -652,11 +655,14 @@ let nextArrival = 0.6;
 let lastMouthScreen = null;
 
 // The row of 4 upgrade panels at the bottom: its centre and size, and each panel's rectangle.
-const UPGRADES = ['att', 'food', 'autoTime', 'autoAtt'];
+const ALL_UPGRADES = ['att', 'food', 'autoTime', 'autoAtt'];
+// The panels shown at the bottom: every upgrade not hidden in ⚙ (upgrades.<name>.hidden). A hidden one keeps its level and effect.
+const shopKeys = () => ALL_UPGRADES.filter((k) => !CONFIG.upgrades[k].hidden);
 const panelImg = () => assetImg('upgrade-panel') || iconFallback('panel');
 function buttonPos() {
   const s = CONFIG.shop, img = panelImg(), h = s.width * img.height / img.width;
-  return { x: W / 2, y: H * s.y, w: s.width * 4 + s.gap * 3, h };
+  const n = shopKeys().length;
+  return { x: W / 2, y: H * s.y, w: s.width * n + s.gap * (n - 1), h };
 }
 function panelRect(i) {
   const s = CONFIG.shop, b = buttonPos();
@@ -680,7 +686,7 @@ function upgradeValues(k) {
   return [secs(ev(L)), secs(ev(L + 1))];
 }
 function buy(i) {
-  const k = UPGRADES[i], p = price(k);
+  const k = shopKeys()[i], p = price(k);
   if (count < p) return false;                                  // greyed out: no bounce
   pressIdx = i; press = 1;
   count -= p; levels[k]++;
@@ -719,9 +725,9 @@ function popup(text, x, y, big) {
 }
 
 // Damage text near the mouth: "ATT" with the damage under it (never "-HP": the fire is not the one losing HP).
-function hit(v, m) {
+function hit(v, m, tap = false) {
   const a = CONFIG.att;
-  hits.push({ v, x: m.x + (Math.random() * 2 - 1) * a.spread, y: m.y - 30, age: 0 });
+  hits.push({ v, tap, x: m.x + (Math.random() * 2 - 1) * a.spread, y: m.y + a.y, age: 0 });
 }
 // One food eaten: progress to the next milestone; reaching it switches the arriving food.
 function foodEaten() {
@@ -790,8 +796,9 @@ function drawHits() {
   for (const t of hits) {
     const k = t.age / Math.max(0.01, a.life), y = t.y - k * a.rise, pop = k < 0.12 ? 1 + (0.12 - k) * 3 : 1;
     ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
-    pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), a.color, CONFIG.textOutline, 1.5);
-    pixelText(num(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), a.color, CONFIG.textOutline, 2);
+    const col = t.tap ? a.tapColor : a.color;
+    pixelText('ATT', t.x, y - a.valueSize * 0.55, Math.round(a.size * pop), col, CONFIG.textOutline, 1.5);
+    pixelText(num(t.v), t.x, y + a.size * 0.35, Math.round(a.valueSize * pop), col, CONFIG.textOutline, 2);
   }
   ctx.restore();
 }
@@ -862,7 +869,7 @@ function chewTap() {
     const d = tapDamage();
     p.hp -= d;
     p.blink = 0.12;
-    hit(d, m);
+    hit(d, m, true);
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m, undefined, p.kind);
@@ -899,9 +906,9 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
-    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h * CONFIG.shop.titleTap) { infoKey = UPGRADES[i]; return; }
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h * CONFIG.shop.titleTap) { infoKey = shopKeys()[i]; return; }
     if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
       if (buy(i) && CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
       return;
@@ -1093,7 +1100,7 @@ function drawShop() {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  UPGRADES.forEach((k, i) => {
+  shopKeys().forEach((k, i) => {
     const r = panelRect(i), sink = i === pressIdx ? Math.round(press * s.pressDepth) : 0, y = r.y;
     const pr = price(k);
     ctx.globalAlpha = count >= pr ? 1 : s.poorAlpha;

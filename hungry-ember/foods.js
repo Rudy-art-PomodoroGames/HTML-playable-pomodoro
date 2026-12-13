@@ -7,7 +7,7 @@
 
 (function () {
   const ORDER = ['match', 'paper', 'pencil', 'spoon', 'book', 'log', 'box', 'chair'];
-  const NAMES = { match: 'Match', paper: 'Paper ball', pencil: 'Pencil', spoon: 'Wooden spoon', book: 'Book', log: 'Log', box: 'Cardboard box', chair: 'Wooden chair' };
+  const NAMES = { match: 'Match', paper: 'Paper ball', pencil: 'Pencil', spoon: 'Wooden horse', book: 'Book', log: 'Log', box: 'Cardboard box', chair: 'Wooden chair' };
   const OUTLINE = '#2a1409';
   const hsh = (x, y, s = 0) => { let n = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
