@@ -99,7 +99,7 @@
 
   // help: { 'path.to.value': 'what it does' }. Tapping a setting's name shows it.
   // sliders: { 'path.to.value': [min, max, step] } shows those numbers as a slider instead of − / +.
-  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [], sliders = {} }) {
+  function init({ config, storageKey, mount, onRestart, onToggle, help = {}, hide = [], sliders = {}, restartLabel = 'Restart', restartConfirm = '' }) {
     const defaults = clone(config);
     assignIn(config, load(storageKey));
     // Lets other panels (e.g. 🎨 font weight) change a value and keep it saved.
@@ -123,7 +123,7 @@
         <div class="sp-search-wrap"><input class="sp-search" type="search" placeholder="Search settings…" autocomplete="off"></div>
         <div class="sp-body"></div>
         <div class="sp-foot">
-          <button class="sp-restart">Restart</button>
+          <button class="sp-restart">${restartLabel}</button>
           <button class="sp-copy sp-secondary">Copy JSON</button>
           <button class="sp-reset sp-secondary">Reset defaults</button>
         </div>
@@ -346,6 +346,7 @@
     overlay.addEventListener('click', (e) => { if (e.target === overlay) setOpen(false); });
 
     overlay.querySelector('.sp-restart').addEventListener('click', () => {
+      if (restartConfirm && !window.confirm(restartConfirm)) return;   // e.g. a game with a save asks first
       setOpen(false);
       if (onRestart) onRestart();
     });

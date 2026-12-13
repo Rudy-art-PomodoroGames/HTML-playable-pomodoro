@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 69;
+const BUILD = 70;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -362,7 +362,9 @@ if (window.SettingsPanel) {
     sliders: { vignette: [0, 1, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
-    onRestart: () => { stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    restartLabel: 'Reset progress',
+    restartConfirm: 'Reset all progress (coins, upgrades, food, Fury) to zero? Your settings are kept.',
+    onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
   });
 }
 
@@ -647,6 +649,28 @@ const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
 let idleT = 0;      // time since the last idle burn
 const levels = { att: 0, food: 0, autoTime: 0, autoAtt: 0 };   // upgrade levels bought
+
+// ---- Save -------------------------------------------------------------------------
+// The progress (coins, upgrade levels, current food, milestone progress, Fury bar) is kept as JSON in
+// this browser, saved every 2 s and when the page is hidden, and loaded on start. ⚙ → Reset progress clears it.
+const SAVE_KEY = 'hungry-ember.save';
+function saveProgress() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, count, levels, stage, stageEaten, furyMeter })); } catch (e) {}
+}
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+(function loadProgress() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+  if (!d) return;
+  if (Number.isFinite(d.count)) count = d.count;
+  for (const k in levels) if (d.levels && Number.isFinite(d.levels[k])) levels[k] = d.levels[k];
+  if (Number.isFinite(d.stage)) stage = Math.max(1, Math.min(8, Math.round(d.stage)));
+  if (Number.isFinite(d.stageEaten)) stageEaten = d.stageEaten;
+  if (Number.isFinite(d.furyMeter)) furyMeter = Math.max(0, Math.min(99, d.furyMeter));
+})();
+setInterval(saveProgress, 2000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveProgress(); });
+window.addEventListener('pagehide', saveProgress);
 let pressIdx = -1;  // which upgrade panel is pressed
 const hits = [];    // damage texts: "ATT" + value
 const coins = [];   // coins bouncing on screen: { x, y, vx, vy, a, age, rest }
