@@ -1,24 +1,25 @@
 // Hungry Ember: the bottom nav bar (shop, forge) and the FORGE page, which is also the knife collection
 // (forged knives get a ✓, KNIVES n / 12 counts them).
 // Loaded after game.js: it uses its globals (ctx, W, H, CONFIG, count, stage, pixelText, ...).
-// The 12 knives: recipe (at most 2 ingot types), coin fee and perk. Amounts and perks are first guesses.
+// The 12 knives: recipe (at most 2 ingot types), coin fee and perk. A metal only drops during its own stage
+// (1 ingot per object, x2 in Fury), so each metal's total use stays under what its stage gives (milestones.need).
 // Each forged knife's perk is applied for good: stat + amt (see STATS). Several knives on one stat add up.
 (function () {
   const METALS = EmberFoods.ORDER;                     // tin, copper, bronze, iron, steel, silver, gold, star
   const METAL_NAME = { tin: 'Tin', copper: 'Copper', bronze: 'Bronze', iron: 'Iron', steel: 'Steel', silver: 'Silver', gold: 'Gold', star: 'Meteorite' };
   const KNIVES = [
-    { key: 'tin-shiv', name: 'Tin Shiv', cost: { tin: 5 }, fee: 20, perk: '+5% tap attack', stat: 'tap', amt: 0.05 },
-    { key: 'copper-paring', name: 'Copper Paring Knife', cost: { copper: 6, tin: 3 }, fee: 60, perk: '+5% coins', stat: 'coins', amt: 0.05 },
-    { key: 'bronze-dagger', name: 'Bronze Dagger', cost: { bronze: 8, copper: 4 }, fee: 120, perk: '+5% auto damage', stat: 'auto', amt: 0.05 },
-    { key: 'iron-cleaver', name: 'Iron Cleaver', cost: { iron: 10 }, fee: 250, perk: '+5% auto speed', stat: 'speed', amt: 0.05 },
-    { key: 'hunter', name: "Hunter's Knife", cost: { iron: 8, bronze: 6 }, fee: 400, perk: 'Fury lasts +0.5 s', stat: 'furyTime', amt: 0.5 },
-    { key: 'steel-chef', name: "Steel Chef's Knife", cost: { steel: 12, iron: 6 }, fee: 800, perk: '+10% tap attack', stat: 'tap', amt: 0.1 },
-    { key: 'kukri', name: 'Copper-Steel Kukri', cost: { steel: 10, copper: 8 }, fee: 1200, perk: '+10% Fury charge', stat: 'furyCharge', amt: 0.1 },
-    { key: 'silver-stiletto', name: 'Silver Stiletto', cost: { silver: 12, steel: 6 }, fee: 2000, perk: 'Perfect window +10%', stat: 'perfect', amt: 0.1 },
-    { key: 'butterfly', name: 'Silver Butterfly Knife', cost: { silver: 10, bronze: 10 }, fee: 3000, perk: '+10% coins', stat: 'coins', amt: 0.1 },
-    { key: 'gold-dagger', name: 'Golden Ceremonial Dagger', cost: { gold: 12, silver: 6 }, fee: 5000, perk: 'Fury coins +0.5x', stat: 'furyCoins', amt: 0.5 },
-    { key: 'gold-kris', name: 'Golden Kris', cost: { gold: 10, steel: 10 }, fee: 8000, perk: '+15% auto damage', stat: 'auto', amt: 0.15 },
-    { key: 'meteorite', name: 'Meteorite Blade', cost: { star: 10, gold: 5 }, fee: 15000, perk: '+20% all damage', stat: 'all', amt: 0.2 },
+    { key: 'tin-shiv', name: 'Tin Shiv', cost: { tin: 150 }, fee: 20, perk: '+5% tap attack', stat: 'tap', amt: 0.05 },
+    { key: 'copper-paring', name: 'Copper Paring Knife', cost: { copper: 200, tin: 100 }, fee: 60, perk: '+5% coins', stat: 'coins', amt: 0.05 },
+    { key: 'bronze-dagger', name: 'Bronze Dagger', cost: { bronze: 250, copper: 150 }, fee: 120, perk: '+5% auto damage', stat: 'auto', amt: 0.05 },
+    { key: 'iron-cleaver', name: 'Iron Cleaver', cost: { iron: 300 }, fee: 250, perk: '+5% auto speed', stat: 'speed', amt: 0.05 },
+    { key: 'hunter', name: "Hunter's Knife", cost: { iron: 250, bronze: 200 }, fee: 400, perk: 'Fury lasts +0.5 s', stat: 'furyTime', amt: 0.5 },
+    { key: 'steel-chef', name: "Steel Chef's Knife", cost: { steel: 350, iron: 200 }, fee: 800, perk: '+10% tap attack', stat: 'tap', amt: 0.1 },
+    { key: 'kukri', name: 'Copper-Steel Kukri', cost: { steel: 300, copper: 150 }, fee: 1200, perk: '+10% Fury charge', stat: 'furyCharge', amt: 0.1 },
+    { key: 'silver-stiletto', name: 'Silver Stiletto', cost: { silver: 400, steel: 200 }, fee: 2000, perk: 'Perfect window +10%', stat: 'perfect', amt: 0.1 },
+    { key: 'butterfly', name: 'Silver Butterfly Knife', cost: { silver: 350, bronze: 200 }, fee: 3000, perk: '+10% coins', stat: 'coins', amt: 0.1 },
+    { key: 'gold-dagger', name: 'Golden Ceremonial Dagger', cost: { gold: 500, silver: 250 }, fee: 5000, perk: 'Fury coins +0.5x', stat: 'furyCoins', amt: 0.5 },
+    { key: 'gold-kris', name: 'Golden Kris', cost: { gold: 450, steel: 200 }, fee: 8000, perk: '+15% auto damage', stat: 'auto', amt: 0.15 },
+    { key: 'meteorite', name: 'Meteorite Blade', cost: { star: 500, gold: 300 }, fee: 15000, perk: '+20% all damage', stat: 'all', amt: 0.2 },
   ];
 
   // What each perk stat does: popup title, explanation ({amt} = the knife's amount), and the KPI value
