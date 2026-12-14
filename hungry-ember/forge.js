@@ -40,6 +40,29 @@
     ctx.drawImage(img, cx - w * k / 2, cy - h * k / 2, w * k, h * k); ctx.restore();
   }
 
+  // The padlock from the collection mockup, redrawn as true pixel art (12 x 14), drawn at whole-pixel scales.
+  const LOCK = [
+    '....KKKK....',
+    '...KsSSSK...',
+    '..KSKKKKSK..',
+    '..KSK..KSK..',
+    '..KSK..KSK..',
+    '.KKKKKKKKKK.',
+    '.KLLLLLLLLK.',
+    '.KOOOOOOOOK.',
+    '.KOOOKKOOOK.',
+    '.KOOOKKOOOK.',
+    '.KOOOOKOOOK.',
+    '.KOOOOKOOOK.',
+    '.KDDDDDDDDK.',
+    '.KKKKKKKKKK.',
+  ];
+  const LOCK_COL = { K: '#3a2014', S: '#b9b9c2', s: '#f0f0f4', L: '#e8b273', O: '#c98a52', D: '#9a5f34' };
+  function drawLock(cx, cy, px) {
+    const x0 = Math.round(cx - 6 * px), y0 = Math.round(cy - 7 * px);
+    LOCK.forEach((row, j) => [...row].forEach((ch, i) => { if (LOCK_COL[ch]) { ctx.fillStyle = LOCK_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
+  }
+
   // ---- State (saved with the game's progress) ----
   const ingots = Object.fromEntries(METALS.map((m) => [m, 0]));
   const forged = {};
@@ -155,7 +178,8 @@
     pxBox(d.x + 8, d.y + 8, 112, d.h - 18, 'inset');
     const im = knifeImg(k), pulse = flash > 0 ? 1 + Math.sin(flash * 20) * 0.08 : 1;
     const showColor = page === 'forge' ? open : known;
-    if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2, 104 * pulse, showColor ? 1 : 0.6);
+    if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2, 104 * pulse, showColor ? 1 : open ? 0.6 : 0.35);
+    if (!open) drawLock(d.x + 64, d.y + d.h / 2, 3);
     const tx = d.x + 130, tw = d.w - 140;
     ctx.font = `400 15px ${gameFont()}`;
     const lines = wrapText(showColor ? k.name.toUpperCase() : '???', tw);
@@ -189,8 +213,8 @@
       const k = c.k, open = unlocked(k), known = forged[k.key];
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
-      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, c.w * 0.78, color ? 1 : 0.5);
-      if (!open) text('LOCKED', c.x + c.w / 2, c.y + c.h - 10, 10);
+      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, c.w * 0.78, color ? 1 : open ? 0.5 : 0.3);
+      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 11, 10); }
       else if (known) text('✓', c.x + c.w - 10, c.y + 11, 14, '#9dff7a');
     }
   }
