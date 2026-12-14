@@ -1,24 +1,48 @@
 // Hungry Ember: the bottom nav bar (shop, forge, collection) and the FORGE and COLLECTION pages.
 // Loaded after game.js: it uses its globals (ctx, W, H, CONFIG, count, stage, pixelText, ...).
 // The 12 knives: recipe (at most 2 ingot types), coin fee and perk. Amounts and perks are first guesses.
-// Perks are shown but not applied yet. Ingots don't drop from the fire yet: use 🕹 → Give ingots.
+// Each forged knife's perk is applied for good: stat + amt (see STATS). Several knives on one stat add up.
 (function () {
   const METALS = EmberFoods.ORDER;                     // tin, copper, bronze, iron, steel, silver, gold, star
   const METAL_NAME = { tin: 'Tin', copper: 'Copper', bronze: 'Bronze', iron: 'Iron', steel: 'Steel', silver: 'Silver', gold: 'Gold', star: 'Meteorite' };
   const KNIVES = [
-    { key: 'tin-shiv', name: 'Tin Shiv', cost: { tin: 5 }, fee: 20, perk: '+5% tap attack' },
-    { key: 'copper-paring', name: 'Copper Paring Knife', cost: { copper: 6, tin: 3 }, fee: 60, perk: '+5% coins' },
-    { key: 'bronze-dagger', name: 'Bronze Dagger', cost: { bronze: 8, copper: 4 }, fee: 120, perk: '+5% auto damage' },
-    { key: 'iron-cleaver', name: 'Iron Cleaver', cost: { iron: 10 }, fee: 250, perk: '+5% auto speed' },
-    { key: 'hunter', name: "Hunter's Knife", cost: { iron: 8, bronze: 6 }, fee: 400, perk: 'Fury lasts +0.5 s' },
-    { key: 'steel-chef', name: "Steel Chef's Knife", cost: { steel: 12, iron: 6 }, fee: 800, perk: '+10% tap attack' },
-    { key: 'kukri', name: 'Copper-Steel Kukri', cost: { steel: 10, copper: 8 }, fee: 1200, perk: '+10% Fury charge' },
-    { key: 'silver-stiletto', name: 'Silver Stiletto', cost: { silver: 12, steel: 6 }, fee: 2000, perk: 'Perfect window +10%' },
-    { key: 'butterfly', name: 'Silver Butterfly Knife', cost: { silver: 10, bronze: 10 }, fee: 3000, perk: '+10% coins' },
-    { key: 'gold-dagger', name: 'Golden Ceremonial Dagger', cost: { gold: 12, silver: 6 }, fee: 5000, perk: 'Fury coins +0.5x' },
-    { key: 'gold-kris', name: 'Golden Kris', cost: { gold: 10, steel: 10 }, fee: 8000, perk: '+15% auto damage' },
-    { key: 'meteorite', name: 'Meteorite Blade', cost: { star: 10, gold: 5 }, fee: 15000, perk: '+20% all damage' },
+    { key: 'tin-shiv', name: 'Tin Shiv', cost: { tin: 5 }, fee: 20, perk: '+5% tap attack', stat: 'tap', amt: 0.05 },
+    { key: 'copper-paring', name: 'Copper Paring Knife', cost: { copper: 6, tin: 3 }, fee: 60, perk: '+5% coins', stat: 'coins', amt: 0.05 },
+    { key: 'bronze-dagger', name: 'Bronze Dagger', cost: { bronze: 8, copper: 4 }, fee: 120, perk: '+5% auto damage', stat: 'auto', amt: 0.05 },
+    { key: 'iron-cleaver', name: 'Iron Cleaver', cost: { iron: 10 }, fee: 250, perk: '+5% auto speed', stat: 'speed', amt: 0.05 },
+    { key: 'hunter', name: "Hunter's Knife", cost: { iron: 8, bronze: 6 }, fee: 400, perk: 'Fury lasts +0.5 s', stat: 'furyTime', amt: 0.5 },
+    { key: 'steel-chef', name: "Steel Chef's Knife", cost: { steel: 12, iron: 6 }, fee: 800, perk: '+10% tap attack', stat: 'tap', amt: 0.1 },
+    { key: 'kukri', name: 'Copper-Steel Kukri', cost: { steel: 10, copper: 8 }, fee: 1200, perk: '+10% Fury charge', stat: 'furyCharge', amt: 0.1 },
+    { key: 'silver-stiletto', name: 'Silver Stiletto', cost: { silver: 12, steel: 6 }, fee: 2000, perk: 'Perfect window +10%', stat: 'perfect', amt: 0.1 },
+    { key: 'butterfly', name: 'Silver Butterfly Knife', cost: { silver: 10, bronze: 10 }, fee: 3000, perk: '+10% coins', stat: 'coins', amt: 0.1 },
+    { key: 'gold-dagger', name: 'Golden Ceremonial Dagger', cost: { gold: 12, silver: 6 }, fee: 5000, perk: 'Fury coins +0.5x', stat: 'furyCoins', amt: 0.5 },
+    { key: 'gold-kris', name: 'Golden Kris', cost: { gold: 10, steel: 10 }, fee: 8000, perk: '+15% auto damage', stat: 'auto', amt: 0.15 },
+    { key: 'meteorite', name: 'Meteorite Blade', cost: { star: 10, gold: 5 }, fee: 15000, perk: '+20% all damage', stat: 'all', amt: 0.2 },
   ];
+
+  // What each perk stat does: popup title, explanation ({amt} = the knife's amount), and the KPI value
+  // for a given set of perk bonuses b(stat). Uses game.js globals (tapBase, autoBase, ...).
+  const pct = (a) => Math.round(a * 100);
+  const STATS = {
+    tap: { title: 'TAP ATTACK', info: 'Every tap on the screen bites {amt}% harder. For good.', value: (b) => num(tapBase() * (1 + b('tap')) * (1 + b('all'))) },
+    all: { title: 'ALL DAMAGE', info: 'Your taps and the fire\'s own bites do {amt}% more damage. For good.', value: (b) => num(tapBase() * (1 + b('tap')) * (1 + b('all'))) },
+    auto: { title: 'AUTO ATTACK', info: 'The fire\'s own bites do {amt}% more damage. For good.', value: (b) => num(autoBase() * (1 + b('auto')) * (1 + b('all'))) },
+    speed: { title: 'AUTO SPEED', info: 'The fire bites on its own {amt}% faster. For good.', value: (b) => secs(autoEveryBase() / (1 + b('speed'))) },
+    coins: { title: 'COINS', info: 'Every object eaten gives {amt}% more coins. For good.', value: (b) => num(CONFIG.foods[stageKey()].value * (1 + b('coins'))) },
+    furyTime: { title: 'FURY TIME', info: 'Fury lasts {amt} s longer. For good.', value: (b) => secs(CONFIG.fury.duration + b('furyTime')) },
+    furyCharge: { title: 'FURY CHARGE', info: 'The Fury bar fills {amt}% faster. For good.', value: (b) => num(CONFIG.fury.perSwallow * (1 + b('furyCharge'))) + '%' },
+    perfect: { title: 'PERFECT TAP', info: 'The Perfect tap zone around the mouth is {amt}% bigger. For good.', value: (b) => (100 + pct(b('perfect'))) + '%' },
+    furyCoins: { title: 'FURY COINS', info: 'Everything eaten during Fury is worth +{amt}x more. For good.', value: (b) => 'x' + num(CONFIG.fury.valueMult + b('furyCoins')) },
+  };
+  const amtText = (k) => (k.stat === 'furyTime' || k.stat === 'furyCoins' ? num(k.amt) : pct(k.amt));
+  // Total bonus of the forged knives on one stat. `skip`: leave this knife out; `plus`: count it even if not forged.
+  const bonus = (stat, skip, plus) => KNIVES.reduce((t, k) => t + (k.stat === stat && k !== skip && (forged[k.key] || k === plus) ? k.amt : 0), 0);
+  // Popup content for a knife: its KPI without it > with it.
+  function perkInfo(i) {
+    const k = KNIVES[i], st = STATS[k.stat];
+    return { title: k.name.toUpperCase(), sub: st.title, text: st.info.replace('{amt}', amtText(k)),
+      now: st.value((s) => bonus(s, k)), nxt: st.value((s) => bonus(s, null, k)), owned: !!forged[k.key] };
+  }
 
   // ---- Images ----
   const imgs = {};
@@ -63,6 +87,16 @@
   function drawLock(cx, cy, px) {
     const x0 = Math.round(cx - 6 * px), y0 = Math.round(cy - 7 * px);
     LOCK.forEach((row, j) => [...row].forEach((ch, i) => { if (LOCK_COL[ch]) { ctx.fillStyle = LOCK_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
+  }
+
+  // Eye on the blue perk button (7 x 5 pixel art).
+  const EYE = ['..KKK..', '.KWWWK.', 'KWWKWWK', '.KWWWK.', '..KKK..'];
+  const EYE_COL = { K: '#0e1f42', W: '#ffffff' };
+  const eyeRect = (c) => ({ x: c.x + c.w - 25, y: c.y + 3, w: 22, h: 18 });
+  function drawEye(r) {
+    pxBox(r.x, r.y, r.w, r.h, 'blue');
+    const px = 2, x0 = Math.round(r.x + r.w / 2 - 7), y0 = Math.round(r.y + r.h / 2 - 5);
+    EYE.forEach((row, j) => [...row].forEach((ch, i) => { if (EYE_COL[ch]) { ctx.fillStyle = EYE_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
   }
 
   // ---- State (saved with the game's progress) ----
@@ -114,6 +148,7 @@
     inset: ['#a27354', '#c69970', '#dcbc8a', '#ead2a8'],
     locked: ['#7a5a42', '#8f7356', '#b89c78', '#c9b08c'],
     green: ['#2f4a1c', '#708c46', '#a5c55a', '#c6de86'],
+    blue: ['#14305e', '#2f62b8', '#4f8fe8', '#9cc8ff'],
     grey: ['#3e3e3e', '#7a7a7a', '#a9a9a9', '#c6c6c6'],
     gold: ['#6e4210', '#c98f1c', '#ffd23f', '#ffeb94'],
     red: ['#4e120c', '#a32018', '#e8322a', '#ff8070'],
@@ -223,7 +258,8 @@
       const im = knifeImg(k), color = page === 'forge' ? open : known;
       if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, 64, color ? 1 : open ? 0.5 : 0.3);
       if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 12, 11, INK); }
-      else if (known) text('✓', c.x + c.w - 11, c.y + 12, 15, OK, 'center', 700);
+      else if (known) text('✓', c.x + 11, c.y + 12, 15, OK, 'center', 700);
+      if (color) drawEye(eyeRect(c));                  // the perk is visible here: the eye opens its popup
     }
   }
 
@@ -240,6 +276,10 @@
     }
     if (!page) return false;
     if (inside(closeRect(), x, y)) { page = null; return true; }
+    for (const c of gridCells()) {
+      const color = page === 'forge' ? unlocked(c.k) : forged[c.k.key];
+      if (color && inside(eyeRect(c), x, y)) { sel = c.i; infoKey = 'knife:' + c.i; return true; }
+    }
     for (const c of gridCells()) if (inside(c, x, y)) { sel = c.i; return true; }
     if (page === 'forge' && inside(forgeBtn(), x, y)) {
       const k = KNIVES[sel];
@@ -259,7 +299,8 @@
   function draw(dt) { update(dt); drawPage(); drawNav(); }
 
   window.Forge = {
-    KNIVES, ingots, forged, tap, draw, navH,
+    KNIVES, ingots, forged, tap, draw, navH, perkInfo,
+    bonus: (stat) => bonus(stat),
     get page() { return page; },
     addIngot(m, n) { if (m in ingots) ingots[m] += n; },
     ingotImage: (m) => ingotImg(m),

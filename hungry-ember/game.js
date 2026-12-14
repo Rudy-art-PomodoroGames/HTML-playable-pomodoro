@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 89;
+const BUILD = 90;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -740,20 +740,27 @@ function panelRect(i) {
   return { x: b.x - b.w / 2 + i * (s.width + s.gap), y: b.y - b.h / 2, w: s.width, h: b.h };
 }
 // Upgrade effects and prices.
-const tapDamage = () => CONFIG.chewDamage * CONFIG.upgrades.att.mult ** levels.att;
-const autoDamage = () => CONFIG.idle.damage * CONFIG.upgrades.autoAtt.mult ** levels.autoAtt;
+// Knife perks (forge.js): total bonus of the forged knives on one stat (0.1 = +10%).
+const perk = (s) => (window.Forge ? Forge.bonus(s) : 0);
+const tapBase = () => CONFIG.chewDamage * CONFIG.upgrades.att.mult ** levels.att;
+const autoBase = () => CONFIG.idle.damage * CONFIG.upgrades.autoAtt.mult ** levels.autoAtt;
+const tapDamage = () => tapBase() * (1 + perk('tap')) * (1 + perk('all'));
+const autoDamage = () => autoBase() * (1 + perk('auto')) * (1 + perk('all'));
 const num = (v) => String(Math.round(v * 100) / 100);   // damage as text: up to 2 decimals (1.21)
-const autoEvery = () => { const u = CONFIG.upgrades.autoTime; return CONFIG.idle.every > 0 ? Math.max(u.min, CONFIG.idle.every * u.mult ** levels.autoTime) : 0; };
+const autoEveryBase = () => { const u = CONFIG.upgrades.autoTime; return CONFIG.idle.every > 0 ? Math.max(u.min, CONFIG.idle.every * u.mult ** levels.autoTime) : 0; };
+const autoEvery = () => autoEveryBase() / (1 + perk('speed'));
+const furyDuration = () => CONFIG.fury.duration + perk('furyTime');
 const foodMult = () => CONFIG.upgrades.food.mult ** levels.food;
 const price = (k) => Math.round(CONFIG.upgrades[k].base * CONFIG.upgrades[k].growth ** levels[k]);
 // What an upgrade does now and after one more level, as text ("3 > 4", "1.5s > 1.4s").
 const secs = (v) => `${Math.round(v * 100) / 100}s`;
 function upgradeValues(k) {
   const u = CONFIG.upgrades, L = levels[k], f = CONFIG.food;
-  if (k === 'att') return [num(CONFIG.chewDamage * u.att.mult ** L), num(CONFIG.chewDamage * u.att.mult ** (L + 1))];
-  if (k === 'autoAtt') return [num(CONFIG.idle.damage * u.autoAtt.mult ** L), num(CONFIG.idle.damage * u.autoAtt.mult ** (L + 1))];
+  const pt = (1 + perk('tap')) * (1 + perk('all')), pa = (1 + perk('auto')) * (1 + perk('all'));   // knife perks included
+  if (k === 'att') return [num(CONFIG.chewDamage * u.att.mult ** L * pt), num(CONFIG.chewDamage * u.att.mult ** (L + 1) * pt)];
+  if (k === 'autoAtt') return [num(CONFIG.idle.damage * u.autoAtt.mult ** L * pa), num(CONFIG.idle.damage * u.autoAtt.mult ** (L + 1) * pa)];
   if (k === 'food') { const avg = (f.minDelay + f.maxDelay) / 2; return [secs(avg * u.food.mult ** L), secs(avg * u.food.mult ** (L + 1))]; }
-  const ev = (l) => Math.max(u.autoTime.min, CONFIG.idle.every * u.autoTime.mult ** l);
+  const ev = (l) => Math.max(u.autoTime.min, CONFIG.idle.every * u.autoTime.mult ** l) / (1 + perk('speed'));
   return [secs(ev(L)), secs(ev(L + 1))];
 }
 function buy(i) {
@@ -916,18 +923,18 @@ function drawHits() {
 
 // Adds a swallowed piece's value (× during Fury) and fills the Fury bar (not for idle burns). Returns the value.
 function gain(perfect, kind, fills = true) {
-  const v = CONFIG.foods[kind].value * (furyOn ? CONFIG.fury.valueMult : 1);
+  const v = CONFIG.foods[kind].value * (1 + perk('coins')) * (furyOn ? CONFIG.fury.valueMult + perk('furyCoins') : 1);
   count += v;
   if (furyOn) furyEaten += v;
   else if (fills) {
-    furyMeter = Math.min(100, furyMeter + (perfect ? CONFIG.fury.perPerfect : CONFIG.fury.perSwallow));
+    furyMeter = Math.min(100, furyMeter + (perfect ? CONFIG.fury.perPerfect : CONFIG.fury.perSwallow) * (1 + perk('furyCharge')));
     if (furyMeter >= 100) startFury();
   }
   return v;
 }
 
 function startFury() {
-  furyOn = true; furyMeter = 100; furyT = CONFIG.fury.duration; furyEaten = 0;
+  furyOn = true; furyMeter = 100; furyT = furyDuration(); furyEaten = 0;
   nextArrival = 0;
   popup('FURY!', W / 2, H * 0.3, true);
 }
@@ -967,7 +974,7 @@ function chewTap() {
     p.vr += (Math.random() - 0.5) * 6;
   }
   // Perfect: a flying piece right at the mouth is swallowed at once.
-  let best = -1, bestD = CONFIG.perfectRadius;
+  let best = -1, bestD = CONFIG.perfectRadius * (1 + perk('perfect'));
   logs.forEach((L, i) => { const d = Math.hypot(L.x - m.x, L.y - m.y); if (d <= bestD) { bestD = d; best = i; } });
   if (best >= 0) {
     const L = logs.splice(best, 1)[0];
@@ -1291,7 +1298,7 @@ function drawHud() {
 function drawFuryBar() {
   const fc = CONFIG.fury, img = assetImg('fury-thermo') || iconFallback('thermo'), ins = insideOf(img, 0.5, 0.8);
   const h = fc.thermoHeight, w = h * img.width / img.height * fc.thermoWidth, x = fc.thermoX - w / 2, y = H * fc.thermoY - h / 2;
-  const k = furyOn ? Math.max(0, furyT / Math.max(0.01, fc.duration)) : furyMeter / 100;
+  const k = furyOn ? Math.max(0, furyT / Math.max(0.01, furyDuration())) : furyMeter / 100;
   ctx.save();
   ctx.imageSmoothingEnabled = img.width > w * 1.5;
   const pulse = furyOn ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
@@ -1346,7 +1353,10 @@ function wrapText(text, maxW) {
 }
 function drawInfo() {
   if (!infoKey) return;
-  const c = CONFIG.info, u = CONFIG.upgrades[infoKey], img = assetImg('info-popup') || iconFallback('popup');
+  const c = CONFIG.info, img = assetImg('info-popup') || iconFallback('popup');
+  // An upgrade (tap a panel title) or a knife perk (tap the blue eye on a knife: infoKey 'knife:<i>').
+  const kn = String(infoKey).startsWith('knife:') && window.Forge ? Forge.perkInfo(+infoKey.slice(6)) : null;
+  const u = kn ? { title: kn.title, info: kn.text } : CONFIG.upgrades[infoKey];
   ctx.save();
   ctx.fillStyle = `rgba(0,0,0,${c.dim})`; ctx.fillRect(0, 0, W, H);
   const w = c.width, h = w * img.height / img.width, x = W / 2 - w / 2, y = H * 0.42 - h / 2;
@@ -1355,13 +1365,16 @@ function drawInfo() {
   // the panel body is the left ~95% of the art (the X sits on the top right corner)
   const bx = x + w * 0.06, bw = w * 0.82, cx = x + w * 0.475;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  pixelText(u.title, cx, y + h * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
+  let ts = c.titleSize; ctx.font = `400 ${ts}px ${gameFont()}`;
+  while (ts > 14 && ctx.measureText(u.title).width > bw) { ts -= 2; ctx.font = `400 ${ts}px ${gameFont()}`; }   // long knife names
+  pixelText(u.title, cx, y + h * 0.2, ts, '#ffffff', CONFIG.textOutline, 2);
   const pct = Math.round(Math.abs(1 - (u.mult || 1)) * 100);
   ctx.font = `400 ${c.textSize}px ${gameFont()}`;
   const lines = wrapText((u.info || '').replace('{pct}', pct), bw);
-  const lh = c.textSize + c.lineGap, ty = y + h * 0.36;
+  const lh = c.textSize + c.lineGap, ty = y + h * 0.36 + (kn ? c.textSize + 4 : 0);   // knife: room for the KPI name
   lines.forEach((ln, i) => pixelText(ln, cx, ty + i * lh, c.textSize, '#ffffff', CONFIG.textOutline, 1));
-  const [now, nxt] = upgradeValues(infoKey), vy = ty + lines.length * lh + 10;
+  if (kn) { pixelText(kn.sub + (kn.owned ? ' (FORGED)' : ''), cx, y + h * 0.2 + ts * 0.5 + c.textSize * 0.8, c.textSize, CONFIG.shop.nextColor, CONFIG.textOutline, 1); }
+  const [now, nxt] = kn ? [kn.now, kn.nxt] : upgradeValues(infoKey), vy = ty + lines.length * lh + 10;
   ctx.font = `400 ${c.textSize}px ${gameFont()}`;
   const w1 = ctx.measureText(now + ' > ').width; ctx.font = `400 ${c.textSize + 4}px ${gameFont()}`;
   const vx = cx - (w1 + ctx.measureText(nxt).width) / 2;
