@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 85;
+const BUILD = 86;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -853,7 +853,7 @@ function drawIngots() {
   for (const k of ingotDrops) {
     const im = Forge.ingotImage(k.kind); if (!im || !im.naturalWidth) continue;
     const z = Math.max(1, Math.round(s / im.naturalWidth)), w = im.naturalWidth * z, h = im.naturalHeight * z;   // whole pixel scale (x2)
-    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.a); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+    ctx.drawImage(im, Math.round(k.x - w / 2), Math.round(k.y - h / 2), w, h);   // no rotation: stays pixel perfect
   }
   ctx.restore();
 }
