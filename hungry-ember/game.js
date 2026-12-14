@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 90;
+const BUILD = 91;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -122,7 +122,7 @@ const CONFIG = {
   },
   showStats: true,
   sceneUp: 56,
-  ingot: { size: 30, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
+  ingot: { size: 60, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
   nav: { on: true, height: 62, iconSize: 36, labelSize: 12 },
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -347,7 +347,7 @@ const CONFIG_HELP = {
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
   sceneUp: 'How many game pixels the room and the fire are drawn higher, to leave a margin above the upgrade panels. Reload the page to apply.',
-  'ingot.size': 'Width of an ingot popping out of the fire, in game pixels. Snaps to a whole pixel scale of the 15 px ingot art (30 = x2).',
+  'ingot.size': 'Width of an ingot popping out of the fire, in game pixels. Snaps to a whole pixel scale of the 15 px ingot art (30 = x2, 60 = x4).',
   'ingot.perObject': 'Ingots of that metal given for each object eaten.',
   'ingot.furyMult': 'In Fury, ingots per object are multiplied by this (the metal jackpot).',
   'ingot.speed': 'How hard the ingot is thrown out of the mouth.',
