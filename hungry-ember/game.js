@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 76;
+const BUILD = 77;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -58,8 +58,8 @@ const CONFIG = {
     maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
-  vignette: 0.69,
-  vignetteHole: 0.45,
+  vignette: 0.46,
+  vignetteHole: 0.83,
   uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
   hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
