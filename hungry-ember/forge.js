@@ -48,10 +48,11 @@
   const imgs = {};
   const load = (src) => { if (!imgs[src]) { const i = new Image(); i.src = src; imgs[src] = i; } const i = imgs[src]; return i.complete && i.naturalWidth ? i : null; };
   const knifeImg = (k) => load(`assets/knives/${k.key}.png?v=${BUILD}`);
-  // Ingots are drawn by code as clean pixel art: one shape, recoloured per metal with a 5-colour ramp
-  // (outline, dark, mid, light, shine). Sides only use clean steps (1 px every 3 rows on the front,
-  // 1 px per row on the top), so no jagged lines. Two sizes: 'big' pops out of the fire (30 px wide,
-  // drawn x2 = the room's pixel size), 'small' is the forge recipe icon (15 px wide).
+  // Ingots are drawn by code as clean isometric pixel art: one 3D ingot (a box whose top is inset by b
+  // on every side), projected 2:1 (2 px across per 1 px down), every corner on whole pixels, so all
+  // edges are clean 2:1, 1:1 or vertical lines. Recoloured per metal with a 5-colour ramp (outline, dark,
+  // mid, light, shine). 'big' pops out of the fire (drawn x2 = the room's pixel size), 'small' is the
+  // forge recipe icon. L = length, D = depth, b = top inset, H = height (all even, for whole pixels).
   const INGOT_RAMP = {
     tin: ['#2c3d2c', '#5c7a5c', '#86a886', '#b4d2b2', '#e4ffe4'],
     copper: ['#4a1c0c', '#a24a26', '#d0703e', '#f0a070', '#ffd8b8'],
@@ -62,31 +63,36 @@
     gold: ['#5a3600', '#c07a00', '#f0b020', '#ffd84a', '#fff6c0'],
     star: ['#140c30', '#3a2a8a', '#5a48d0', '#8a7cf0', '#d4ccff'],
   };
-  const INGOT_SHAPE = { big: { w: 30, front: 9, top: 5 }, small: { w: 15, front: 5, top: 3 } };
+  const INGOT_SHAPE = { big: { L: 20, D: 10, b: 2, H: 4 }, small: { L: 10, D: 6, b: 2, H: 2 } };
   const ingotCache = {};
   function makeIngot(m, size) {
-    const { w, front, top } = INGOT_SHAPE[size], R = INGOT_RAMP[m] || INGOT_RAMP.iron, h = front + top;
-    // left inset of each row, from the bottom (row h-1) up
-    const inset = [];
-    for (let j = 0; j < h; j++) inset[h - 1 - j] = j < front ? Math.floor(j / 3) : Math.floor((front - 1) / 3) + (j - front + 1);
-    const inS = (x, y) => y >= 0 && y < h && x >= inset[y] && x < w - inset[y];
+    const { L, D, b, H } = INGOT_SHAPE[size], R = INGOT_RAMP[m] || INGOT_RAMP.iron;
+    const P = (X, Y, Z) => [X - Y + D, (X + Y) / 2 - Z + H];                  // isometric 2:1 projection
+    const faces = [                                                          // [colour index, corners]
+      [2, [P(0, D, 0), P(L, D, 0), P(L - b, D - b, H), P(b, D - b, H)]],    // long front face (lit)
+      [1, [P(L, 0, 0), P(L, D, 0), P(L - b, D - b, H), P(L - b, b, H)]],    // short end face (shade)
+      [3, [P(b, b, H), P(L - b, b, H), P(L - b, D - b, H), P(b, D - b, H)]], // top
+    ];
+    const w = L + D, h = (L + D) / 2 + H;
+    const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const px = Array.from({ length: h }, () => Array(w).fill(-1));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+      for (const [ci, pts] of faces) if (inPoly(pts, x + 0.5, y + 0.5)) px[y][x] = ci;   // later faces on top
+    const at = (x, y) => (y >= 0 && y < h && x >= 0 && x < w ? px[y][x] : -1);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
-    const ridge = top;                                  // first row of the front face
-    for (let y = 0; y < h; y++) for (let x = inset[y]; x < w - inset[y]; x++) {
-      let col;
-      if (!inS(x - 1, y) || !inS(x + 1, y) || !inS(x, y - 1) || !inS(x, y + 1)) col = R[0];          // outline
-      else if (y === ridge) col = R[4];                                                               // bright top edge of the front
-      else if (y < ridge) col = R[3];                                                                 // top face
-      else if (y === h - 2) col = R[1];                                                               // bottom row: dark
-      else if (!inS(x - 2, y) || (y > ridge && x === inset[y] + 1)) col = R[3];                       // left side catches the light
-      else if (!inS(x + 2, y)) col = R[1];                                                            // right side in shade
-      else col = R[2];                                                                                // front face
-      g.fillStyle = col; g.fillRect(x, y, 1, 1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let ci = px[y][x];
+      if (ci < 0) continue;
+      if (at(x - 1, y) < 0 || at(x + 1, y) < 0 || at(x, y - 1) < 0 || at(x, y + 1) < 0) ci = 0;   // outline
+      else if (ci === 3 && (at(x, y + 1) === 2 || at(x + 1, y) === 1 || at(x, y + 1) === 1)) ci = 4;   // bright rim of the top
+      g.fillStyle = R[ci]; g.fillRect(x, y, 1, 1);
     }
-    // shine on the top face, left
-    const sx = inset[1] + 2;
-    g.fillStyle = R[4]; g.fillRect(sx, 1, Math.max(1, Math.round(w / 10)), 1); if (size === 'big') g.fillRect(sx - 1, 2, 2, 1);
+    // shine: a short streak on the top, near its back-left corner
+    const [sx, sy] = P(b + 2, b + 1, H);
+    g.fillStyle = R[4]; g.fillRect(Math.round(sx), Math.round(sy), size === 'big' ? 4 : 2, 1);
     return c;
   }
   const ingotImg = (m, size = 'small') => ingotCache[m + size] || (ingotCache[m + size] = makeIngot(m, size));
@@ -285,9 +291,9 @@
     // recipe: ingots (have / need), then the coin fee
     let ry = py + 22;
     for (const [m, n] of Object.entries(k.cost)) {
-      fit(ingotImg(m), tx + 14, ry, 30);
+      fit(ingotImg(m), tx + 14, ry, 32);
       text(`${Math.floor(ingots[m])}/${n}`, tx + 32, ry, 15, ingots[m] >= n ? OK : NO, 'left', 700);
-      ry += 22;
+      ry += 23;
     }
     const ci = assetImg('coin') || coinFallback;
     drawCoinFrame(ci, coinFrames(ci), 0, tx + 14, ry, 18);
