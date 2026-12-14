@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 99;
+const BUILD = 100;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -56,12 +56,13 @@ const CONFIG = {
     puffPerPiece: 0.025,              // fuller flame per piece held
     maxPuff: 0.3,                     // fullest the flame gets
     maxShown: 30,                     // pieces simulated and drawn (the count can be higher)
+    newShare: 0.4,                    // every food reached is thrown: share that is the newest one (0 = all equal)
   },
   // Level 1 (the house): the 8 foods, in order. HP = chew damage needed; value = added when swallowed.
   vignette: 0.46,
   vignetteHole: 0.83,
   uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
-  hudFood: { x: 270, y: 30, size: 2, hpSize: 18, unitSize: 13, unitColor: '#ff6a5a' },   // top right: the current food, its HP and the HP unit
+  hudFoods: { x: 296, y: 0.5, gap: 26, size: 2, hpSize: 16, unitSize: 11, unitColor: '#ff6a5a' },   // right side: every food thrown now, with its HP (a column)
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -245,13 +246,15 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.mult': 'Auto attack upgrade: auto hit damage × this per level (1.1 = +10% each level, starting from idle.damage).',
-  'hudFood.x': 'Top right food: left edge of the food icon.',
-  'hudFood.y': 'Top right food: height of the icon and text.',
-  'hudFood.size': 'Top right food: icon size (one game pixel of the food art).',
+  'hudFoods.x': 'HP column on the right: centre of the food icons.',
+  'hudFoods.y': 'HP column on the right: height of its middle, 0 = top of the screen, 1 = bottom.',
+  'hudFoods.gap': 'HP column on the right: space between two rows.',
+  'hudFoods.size': 'HP column on the right: icon size (one game pixel of the food art).',
   ...Object.fromEntries(EmberFoods.ORDER.map((k) => [`uiAngle.${k}`, `Tilt of the ${k} in the UI (milestone badges, top right, Food rate icon), in degrees. -45 = rising to the right, 0 = as drawn. The food in play is not affected.`])),
-  'hudFood.hpSize': 'Top right food: size of the HP number (the food\'s full HP).',
-  'hudFood.unitSize': 'Top right food: size of the word HP after the number.',
-  'hudFood.unitColor': 'Top right food: colour of the word HP.',
+  'hudFoods.hpSize': 'HP column on the right: size of the HP numbers (each food\'s full HP).',
+  'hudFoods.unitSize': 'HP column on the right: size of the word HP after each number.',
+  'hudFoods.unitColor': 'HP column on the right: colour of the word HP.',
+  'food.newShare': 'Every food reached so far is thrown, not only the newest. Share of throws that are the newest food (0.4 = 40%); the older ones share the rest equally. 0 = all foods equally likely.',
   textOutline: 'Outline colour of every text in the game (art guideline: one outline colour for all texts).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
   'att.size': 'Damage text: size of the word ATT.',
@@ -792,13 +795,21 @@ function buy(i) {
 const rand = (a, b) => a + Math.random() * Math.max(0, b - a);
 
 // Food arrives on its own, from a random point on the left, right or top edge.
+// Which food is thrown: every food reached so far (milestones add one, never remove one).
+// The newest has `food.newShare` of the throws, the older ones share the rest equally.
+function pickKind() {
+  const n = Math.max(1, Math.min(8, Math.round(stage))), sh = CONFIG.food.newShare;
+  if (n === 1) return stageKey(1);
+  if (sh > 0 && Math.random() < sh) return stageKey(n);
+  return stageKey(1 + Math.floor(Math.random() * (sh > 0 ? n - 1 : n)));
+}
 function throwLog() {
   const side = Math.floor(Math.random() * 3), m = 24;
   const sx = side === 0 ? -m : side === 1 ? W + m : 20 + Math.random() * (W - 40);
   const sy = side === 2 ? -m : 40 + Math.random() * (H * 0.55);
   const tc = CONFIG.throw;
   logs.push({
-    kind: stageKey(), sx, sy, x: sx, y: sy, t: 0,
+    kind: pickKind(), sx, sy, x: sx, y: sy, t: 0,
     dur: rand(tc.minTime, tc.maxTime), arc: rand(tc.arcMin, tc.arcMax),
     rot: Math.random() * Math.PI * 2, spin: (Math.random() * 2 - 1) * tc.spin,
   });
@@ -1290,15 +1301,20 @@ function drawHud() {
   drawFuryBar();
   drawMilestones();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
-  const hf = CONFIG.hudFood, kind = stageKey(), fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
-  drawFood(kind, hf.x + 12, hf.y, fpx, uiRot(kind));
+  // Right side, middle: every food thrown now (tin can at the top), each with its HP.
+  const hf = CONFIG.hudFoods, nF = Math.max(1, Math.min(8, Math.round(stage))), y0 = H * hf.y - (nF - 1) * hf.gap / 2;
   ctx.textAlign = 'left';
-  const hpTxt = String(CONFIG.foods[kind].hp);
-  outlinedText(hpTxt, hf.x + 28, hf.y + 1, hf.hpSize, '#ffffff');
-  ctx.font = `400 ${hf.hpSize}px ${gameFont()}`;
-  outlinedText('HP', hf.x + 28 + ctx.measureText(hpTxt).width + 4, hf.y + 2, hf.unitSize, hf.unitColor);
+  for (let i = 0; i < nF; i++) {
+    const kind = stageKey(i + 1), y = y0 + i * hf.gap, fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
+    drawFood(kind, hf.x - 14, y, fpx, uiRot(kind));
+    const hpTxt = num(CONFIG.foods[kind].hp);
+    outlinedText(hpTxt, hf.x + 2, y + 1, hf.hpSize, '#ffffff');
+    ctx.font = `400 ${hf.hpSize}px ${gameFont()}`;
+    outlinedText('HP', hf.x + 2 + ctx.measureText(hpTxt).width + 3, y + 2, hf.unitSize, hf.unitColor);
+  }
+  const hf0 = { x: hf.x - 40, y: y0 + nF * hf.gap };
   // Pieces waiting in the mouth: dev info, only with the double-tap tools on.
-  if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, hf.x, hf.y + 22, 12, '#e2d8ff'); }
+  if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, hf0.x, hf0.y, 12, '#e2d8ff'); }
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;

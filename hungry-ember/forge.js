@@ -1,8 +1,8 @@
 // Hungry Ember: the bottom nav bar (shop, forge) and the FORGE page, which is also the knife collection
 // (forged knives get a ✓, KNIVES n / 12 counts them).
 // Loaded after game.js: it uses its globals (ctx, W, H, CONFIG, count, stage, pixelText, ...).
-// The 12 knives: recipe (at most 2 ingot types), coin fee and perk. A metal only drops during its own stage
-// (1 ingot per object, x2 in Fury), so each metal's total use stays under what its stage gives (milestones.need).
+// The 12 knives: recipe (at most 2 ingot types), coin fee and perk. Every metal reached keeps being thrown
+// (food.newShare), so older metals can always be farmed again.
 // Each forged knife's perk is applied for good: stat + amt (see STATS). Several knives on one stat add up.
 (function () {
   const METALS = EmberFoods.ORDER;                     // tin, copper, bronze, iron, steel, silver, gold, star
