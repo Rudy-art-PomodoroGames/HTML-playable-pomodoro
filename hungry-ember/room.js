@@ -419,21 +419,28 @@
     }
 
     // Vignette: a dark, soft edge around the screen that pulls the eye to the fire. Built once.
+    // hole: size of the clear centre, 0 to 0.95 of the half-width (the dark ring gets thinner as it grows).
     const vignette = document.createElement('canvas'); vignette.width = W; vignette.height = H;
-    { const g = vignette.getContext('2d');
+    let vignetteHole = -1;
+    function buildVignette(hole) {
+      vignetteHole = hole;
+      const g = vignette.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
       const cx = W / 2, cy = H * 0.52;
       g.translate(cx, cy); g.scale(1, H / W * 0.85);               // an ellipse, taller than wide
       const r = W * 0.5;                                            // reaches the screen sides: black there at full strength
-      const gr = g.createRadialGradient(0, 0, r * 0.45, 0, 0, r);
+      const gr = g.createRadialGradient(0, 0, r * Math.min(0.95, Math.max(0, hole)), 0, 0, r);
       gr.addColorStop(0, 'rgba(0,0,0,0)');                       // full strength: pure black at the edges
       gr.addColorStop(0.4, 'rgba(0,0,0,0.25)');
       gr.addColorStop(0.75, 'rgba(0,0,0,0.7)');
       gr.addColorStop(1, 'rgba(0,0,0,1)');
       g.fillStyle = gr;
-      g.fillRect(-r * 2, -r * 2, r * 4, r * 4); }
+      g.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+    }
     // amount: 0 = no vignette, 1 = 100% black at the edges.
-    function drawVignette(ctx, amount = 1) {
+    function drawVignette(ctx, amount = 1, hole = 0.45) {
       if (amount <= 0) return;
+      if (hole !== vignetteHole) buildVignette(hole);
       ctx.save(); ctx.globalAlpha = Math.min(1, amount); ctx.drawImage(vignette, 0, 0); ctx.restore();
     }
 
