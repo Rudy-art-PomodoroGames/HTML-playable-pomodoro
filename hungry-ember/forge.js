@@ -201,13 +201,13 @@
     // recipe: ingots (have / need), then the coin fee
     let ry = py + 22;
     for (const [m, n] of Object.entries(k.cost)) {
-      fit(ingotImg(m), tx + 10, ry, 20);
-      text(`${Math.floor(ingots[m])}/${n}`, tx + 24, ry, 15, ingots[m] >= n ? OK : NO, 'left', 700);
+      fit(ingotImg(m), tx + 14, ry, 30);
+      text(`${Math.floor(ingots[m])}/${n}`, tx + 32, ry, 15, ingots[m] >= n ? OK : NO, 'left', 700);
       ry += 22;
     }
     const ci = assetImg('coin') || coinFallback;
-    drawCoinFrame(ci, coinFrames(ci), 0, tx + 10, ry, 18);
-    text(String(k.fee), tx + 24, ry, 15, count >= k.fee ? OK : NO, 'left', 700);
+    drawCoinFrame(ci, coinFrames(ci), 0, tx + 14, ry, 18);
+    text(String(k.fee), tx + 32, ry, 15, count >= k.fee ? OK : NO, 'left', 700);
     // FORGE button (grey when it can't be forged)
     const b = forgeBtn(), ok = canForge(k);
     if (known) { text('FORGED', b.x + b.w / 2, b.y + b.h / 2, 17, OK, 'center', 700); return; }
