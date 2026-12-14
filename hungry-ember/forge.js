@@ -60,8 +60,8 @@
   function fit(img, cx, cy, size, alpha = 1) {
     if (!img) return;
     const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-    // Small pixel art (the 32 x 32 knives) is drawn at a whole scale (x2, x3) so every pixel keeps the same size.
-    const k = Math.max(w, h) <= 64 ? Math.max(1, Math.floor(size / Math.max(w, h))) : size / Math.max(w, h);
+    // Small pixel art (the 32 x 32 knives) is drawn at a fixed scale step (x1.5, x2, x3), never in between.
+    const k = Math.max(w, h) <= 64 ? Math.max(1, Math.floor(size * 2 / Math.max(w, h)) / 2) : size / Math.max(w, h);
     ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, Math.round(cx - w * k / 2), Math.round(cy - h * k / 2), w * k, h * k); ctx.restore();
   }
@@ -89,14 +89,21 @@
     LOCK.forEach((row, j) => [...row].forEach((ch, i) => { if (LOCK_COL[ch]) { ctx.fillStyle = LOCK_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
   }
 
-  // Eye on the blue perk button (7 x 5 pixel art).
-  const EYE = ['..KKK..', '.KWWWK.', 'KWWKWWK', '.KWWWK.', '..KKK..'];
-  const EYE_COL = { K: '#0e1f42', W: '#ffffff' };
-  const eyeRect = (c) => ({ x: c.x + c.w - 25, y: c.y + 3, w: 22, h: 18 });
-  function drawEye(r) {
-    pxBox(r.x, r.y, r.w, r.h, 'blue');
-    const px = 2, x0 = Math.round(r.x + r.w / 2 - 7), y0 = Math.round(r.y + r.h / 2 - 5);
-    EYE.forEach((row, j) => [...row].forEach((ch, i) => { if (EYE_COL[ch]) { ctx.fillStyle = EYE_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
+  // Blue "i" button on the top right corner of each knife slot (overlaps the corner, never the next slot).
+  // Blue "i" button on the top right corner of each knife slot (overlaps the corner, never the next slot).
+  const infoRect = (c) => ({ x: c.x + c.w - 14, y: c.y - 6, w: 20, h: 20 });
+  function drawInfoBtn(r) {
+    const x = Math.round(r.x), y = Math.round(r.y), w = r.w, h = r.h;
+    ctx.fillStyle = '#0e1f42'; ctx.fillRect(x + 2, y, w - 4, h); ctx.fillRect(x, y + 2, w, h - 4); ctx.fillRect(x + 1, y + 1, w - 2, h - 2);  // dark edge, cut corners
+    ctx.fillStyle = '#2f62b8'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);                 // depth
+    ctx.fillStyle = '#4f8fe8'; ctx.fillRect(x + 2, y + 2, w - 4, h - 6);                 // face
+    ctx.fillStyle = '#9cc8ff'; ctx.fillRect(x + 3, y + 2, w - 6, 2);                     // light top
+    // the letter i: dot 4 x 4, gap 2, stem 4 x 8, with a 1 px dark shadow
+    const ix = x + w / 2 - 2, iy = y + 3;
+    for (const [dx, dy, ww, hh] of [[0, 0, 4, 3], [0, 5, 4, 8]]) {
+      ctx.fillStyle = '#0e1f42'; ctx.fillRect(ix + dx, iy + dy + 1, ww, hh);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(ix + dx, iy + dy, ww, hh);
+    }
   }
 
   // ---- State (saved with the game's progress) ----
@@ -130,7 +137,7 @@
   }
   function detailRect() { const p = panel(); return { x: p.x + 10, y: p.y + 42, w: p.w - 20, h: 150 }; }
   function gridCells() {
-    const p = panel(), d = detailRect(), cols = 4, gap = 6, top = d.y + d.h + 10;
+    const p = panel(), d = detailRect(), cols = 4, gap = 14, top = d.y + d.h + 14;   // wide gaps: room for the i buttons
     const cw = (p.w - 20 - gap * (cols - 1)) / cols, ch = Math.min(cw, (p.y + p.h - 34 - top - gap * 2) / 3);
     return KNIVES.map((k, i) => ({ k, i, x: p.x + 10 + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch }));
   }
@@ -252,15 +259,17 @@
   }
 
   function drawGrid() {
-    for (const c of gridCells()) {
+    const cells = gridCells();
+    for (const c of cells) {
       const k = c.k, open = unlocked(k), known = forged[k.key];
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
-      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, 64, color ? 1 : open ? 0.5 : 0.3);
+      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, 48, color ? 1 : open ? 0.5 : 0.3);
       if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 12, 11, INK); }
       else if (known) text('✓', c.x + 11, c.y + 12, 15, OK, 'center', 700);
-      if (color) drawEye(eyeRect(c));                  // the perk is visible here: the eye opens its popup
+
     }
+    for (const c of cells) if (page === 'forge' ? unlocked(c.k) : forged[c.k.key]) drawInfoBtn(infoRect(c));   // on top of the slots
   }
 
   // ---- Input: returns true when the tap was used here ----
@@ -278,7 +287,7 @@
     if (inside(closeRect(), x, y)) { page = null; return true; }
     for (const c of gridCells()) {
       const color = page === 'forge' ? unlocked(c.k) : forged[c.k.key];
-      if (color && inside(eyeRect(c), x, y)) { sel = c.i; infoKey = 'knife:' + c.i; return true; }
+      if (color && inside(infoRect(c), x, y)) { sel = c.i; infoKey = 'knife:' + c.i; return true; }
     }
     for (const c of gridCells()) if (inside(c, x, y)) { sel = c.i; return true; }
     if (page === 'forge' && inside(forgeBtn(), x, y)) {
