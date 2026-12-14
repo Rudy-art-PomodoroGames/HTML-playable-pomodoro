@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 82;
+const BUILD = 83;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -123,7 +123,7 @@ const CONFIG = {
   showStats: true,
   sceneUp: 56,
   ingot: { size: 30, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
-  nav: { on: true, height: 62, iconSize: 36, labelSize: 11 },
+  nav: { on: true, height: 62, iconSize: 36, labelSize: 12 },
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
 

@@ -130,7 +130,13 @@
     step(x + i, y + i, w - 2 * i, h - 2 * i - D, 2, light);
     step(x + i + 2, y + i + 2, w - 2 * i - 4, h - 2 * i - D - 4, 2, fill);
   }
-  const text = (t, x, y, size, fill = '#ffffff', align = 'center') => { ctx.textAlign = align; ctx.textBaseline = 'middle'; pixelText(t, x, y, size, fill, CONFIG.textOutline, 1); };
+  // UI text like the mockup: a thin condensed sans serif, dark, no outline (bundled: assets/fonts).
+  const UI_FONT = '"UI Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif';
+  if (window.FontFace) new FontFace('UI Condensed', 'url(assets/fonts/roboto-condensed-latin.woff2)', { weight: '100 900' }).load().then((f) => document.fonts.add(f)).catch(() => {});
+  const INK = '#4a2a18', OK = '#3f7a1c', NO = '#b3261e', PERK = '#9a5a00';
+  const text = (t, x, y, size, fill = INK, align = 'center', weight = 600) => {
+    ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.font = `${weight} ${size}px ${UI_FONT}`; ctx.fillStyle = fill; ctx.fillText(t, x, y);
+  };
 
   function drawNav() {
     if (!navH()) return;
@@ -144,10 +150,10 @@
       pxBox(b.x + 4, b.y + 6 - lift, b.w - 8, b.h - 10 + lift, b.off ? 'grey' : on ? 'gold' : 'card');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
       if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 6 - lift + is / 2 + 2, is); ctx.filter = 'none'; }
-      text(b.label, b.x + b.w / 2, b.y + b.h - 13, CONFIG.nav.labelSize);
+      text(b.label, b.x + b.w / 2, b.y + b.h - 14, CONFIG.nav.labelSize, INK, 'center', 700);
       ctx.globalAlpha = 1;
     }
-    if (shopNote > 0) { const b = navButtons()[0]; text('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold); }
+    if (shopNote > 0) { const b = navButtons()[0]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; pixelText('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold, CONFIG.textOutline, 1); }
     ctx.restore();
   }
 
@@ -159,15 +165,15 @@
     pxBox(p.x, p.y, p.w, p.h, 'panel');
     // title ribbon
     pxBox(W / 2 - 90, p.y - 14, 180, 40, 'card');
-    text(page === 'forge' ? 'FORGE' : 'COLLECTION', W / 2, p.y + 6, 22);
+    text(page === 'forge' ? 'FORGE' : 'COLLECTION', W / 2, p.y + 5, 22, INK, 'center', 700);
     // close X
     const c = closeRect();
     pxBox(c.x + 2, c.y + 2, c.w - 4, c.h - 4, 'red');
-    text('X', c.x + c.w / 2, c.y + c.h / 2 - 1, 18);
+    text('X', c.x + c.w / 2, c.y + c.h / 2 - 2, 18, '#ffffff', 'center', 700);
     drawDetail();
     drawGrid();
     const done = KNIVES.filter((k) => forged[k.key]).length;
-    text(`KNIVES ${done} / ${KNIVES.length}`, W / 2, p.y + p.h - 16, 15);
+    text(`KNIVES ${done} / ${KNIVES.length}`, W / 2, p.y + p.h - 16, 16, INK, 'center', 700);
     ctx.restore();
   }
 
@@ -181,31 +187,31 @@
     if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2, 104 * pulse, showColor ? 1 : open ? 0.6 : 0.35);
     if (!open) drawLock(d.x + 64, d.y + d.h / 2, 3);
     const tx = d.x + 130, tw = d.w - 140;
-    ctx.font = `400 15px ${gameFont()}`;
+    ctx.font = `700 16px ${UI_FONT}`;
     const lines = wrapText(showColor ? k.name.toUpperCase() : '???', tw);
-    lines.slice(0, 2).forEach((ln, i) => text(ln, tx, d.y + 20 + i * 17, 15, '#ffffff', 'left'));
+    lines.slice(0, 2).forEach((ln, i) => text(ln, tx, d.y + 20 + i * 18, 16, INK, 'left', 700));
     const py = d.y + 22 + Math.min(2, lines.length) * 17;
-    text(showColor ? k.perk : 'Forge it to discover it', tx, py, 12, showColor ? C.gold : '#ffffff', 'left');
+    text(showColor ? k.perk : 'Forge it to discover it', tx, py, 14, showColor ? PERK : INK, 'left', 600);
     if (page === 'collection') {
-      text(known ? 'IN YOUR COLLECTION' : open ? 'NOT FORGED YET' : 'LOCKED', tx, d.y + d.h - 22, 12, known ? '#9dff7a' : '#ffffff', 'left');
+      text(known ? 'IN YOUR COLLECTION' : open ? 'NOT FORGED YET' : 'LOCKED', tx, d.y + d.h - 22, 13, known ? OK : INK, 'left');
       return;
     }
     // recipe: ingots (have / need), then the coin fee
     let ry = py + 22;
     for (const [m, n] of Object.entries(k.cost)) {
       fit(ingotImg(m), tx + 10, ry, 20);
-      text(`${Math.floor(ingots[m])}/${n}`, tx + 24, ry, 13, ingots[m] >= n ? '#9dff7a' : '#ff8a7a', 'left');
+      text(`${Math.floor(ingots[m])}/${n}`, tx + 24, ry, 15, ingots[m] >= n ? OK : NO, 'left', 700);
       ry += 22;
     }
     const ci = assetImg('coin') || coinFallback;
     drawCoinFrame(ci, coinFrames(ci), 0, tx + 10, ry, 18);
-    text(String(k.fee), tx + 24, ry, 13, count >= k.fee ? '#9dff7a' : '#ff8a7a', 'left');
+    text(String(k.fee), tx + 24, ry, 15, count >= k.fee ? OK : NO, 'left', 700);
     // FORGE button (grey when it can't be forged)
     const b = forgeBtn(), ok = canForge(k);
-    if (known) { text('FORGED', b.x + b.w / 2, b.y + b.h / 2, 16, '#9dff7a'); return; }
-    if (!open) { text('LOCKED', b.x + b.w / 2, b.y + b.h / 2, 16); return; }
+    if (known) { text('FORGED', b.x + b.w / 2, b.y + b.h / 2, 17, OK, 'center', 700); return; }
+    if (!open) { text('LOCKED', b.x + b.w / 2, b.y + b.h / 2, 17, INK, 'center', 700); return; }
     pxBox(b.x, b.y, b.w, b.h, ok ? 'green' : 'grey');
-    text('FORGE', b.x + b.w / 2, b.y + b.h / 2 - 2, 17);
+    text('FORGE', b.x + b.w / 2, b.y + b.h / 2 - 2, 19, ok ? '#24401a' : '#3e3e3e', 'center', 700);
   }
 
   function drawGrid() {
@@ -214,8 +220,8 @@
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
       if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, c.w * 0.78, color ? 1 : open ? 0.5 : 0.3);
-      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 11, 10); }
-      else if (known) text('✓', c.x + c.w - 10, c.y + 11, 14, '#9dff7a');
+      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 12, 11, INK); }
+      else if (known) text('✓', c.x + c.w - 11, c.y + 12, 15, OK, 'center', 700);
     }
   }
 
