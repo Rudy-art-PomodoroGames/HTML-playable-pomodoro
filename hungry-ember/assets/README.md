@@ -21,3 +21,8 @@ Add `.webp` or `.png` to the names. Easiest way to get them right: in the game, 
 Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `Jersey10-OFL.txt`). Replace it in 🎨 → Game font.
 
 `button.png`: the Chew button, a 25×27 pixel-art 9-slice (borders: 3 left, 3 top, 3 right, 6 bottom, in ⚙ button.slice). Taken from the RefUI sheet (Sprout Lands UI pack): check its licence before shipping.
+
+## Forge and collection (build 79)
+- `knives/<key>.png`: the 12 knives (256×256, Layer), keys listed in `forge.js`.
+- `ingots/<metal>.png`: one ingot per metal, recoloured in code from one grey Layer master.
+- `nav-shop.png`, `nav-forge.png`, `nav-collection.png`: the bottom bar icons (Layer).

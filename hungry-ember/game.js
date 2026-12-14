@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 78;
+const BUILD = 79;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -121,6 +121,7 @@ const CONFIG = {
     autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes its chewing {pct}% stronger.' },    // damage per auto hit × mult per level
   },
   showStats: true,
+  nav: { on: true, height: 62, iconSize: 36, labelSize: 11 },
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
 
@@ -343,6 +344,10 @@ const CONFIG_HELP = {
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
+  'nav.on': 'Show the bottom bar: SHOP (greyed, later), FORGE (middle) and COLLECTION. The upgrade panels move up to make room.',
+  'nav.height': 'Height of the bottom bar, in game pixels.',
+  'nav.iconSize': 'Size of the icons in the bottom bar.',
+  'nav.labelSize': 'Text size of the labels under the icons in the bottom bar.',
   'cheat.size': 'Size of the invisible top-left square. Double-tap it to show or hide ⚙, 🎨 and the perf specs.',
   'cheat.doubleTapTime': 'Max seconds between the 2 taps on the cheat square.',
   showStats: 'Show the fire\'s cost per update (milliseconds), its grid size, and CPU used: the share of the phone\'s time this whole test takes (fire, drawing, particles), averaged over the last second. Under 5% is light.',
@@ -366,8 +371,8 @@ if (window.SettingsPanel) {
     mount: canvas.parentElement,
     restartLabel: 'Reset progress',
     buttons: [{ label: 'Export save', onClick: () => exportSave() }, { label: 'Import save', onClick: () => importSave() }],
-    restartConfirm: 'Reset all progress (coins, upgrades, food, Fury) to zero? Your settings are kept.',
-    onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; },
+    restartConfirm: 'Reset all progress (coins, upgrades, food, Fury, ingots, knives) to zero? Your settings are kept.',
+    onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; if (window.Forge) Forge.reset(); },
   });
 }
 
@@ -661,7 +666,7 @@ const SAVE_KEY = 'hungry-ember.save';
 let saveBlocked = false;                  // true while an imported save is being loaded
 function saveProgress() {
   if (saveBlocked) return;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, count, levels, stage, stageEaten, furyMeter })); } catch (e) {}
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, count, levels, stage, stageEaten, furyMeter, ...(window.Forge ? Forge.save() : {}) })); } catch (e) {}
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 // ⚙ → Export save: downloads the progress as a JSON file. Import save: loads such a file and restarts with it.
@@ -716,7 +721,8 @@ const panelImg = () => assetImg('upgrade-panel') || iconFallback('panel');
 function buttonPos() {
   const s = CONFIG.shop, img = panelImg(), h = s.width * img.height / img.width;
   const n = shopKeys().length;
-  return { x: W / 2, y: H * s.y, w: s.width * n + s.gap * (n - 1), h };
+  const navUp = window.Forge ? Forge.navH() : 0;             // the bottom bar pushes the panels up
+  return { x: W / 2, y: H * s.y - navUp, w: s.width * n + s.gap * (n - 1), h };
 }
 function panelRect(i) {
   const s = CONFIG.shop, b = buttonPos();
@@ -959,6 +965,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
+  if (window.Forge && Forge.tap(x, y)) return;                // bottom bar, FORGE and COLLECTION pages
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
@@ -1351,6 +1358,7 @@ function frame() {
   drawCoins();
   drawHits();
   drawHud();
+  if (window.Forge) Forge.draw(dt);                            // FORGE / COLLECTION page and the bottom bar
   drawInfo();
 
   if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square
@@ -1397,6 +1405,8 @@ if (window.CheatPanel) {
     mount: canvas.parentElement,
     onToggle: () => {},
     cheats: [
+      { label: 'Give 20 ingots', onClick: () => { if (window.Forge) Forge.give(20); closeCheats(); } },
+      { label: 'Give 5000 coins', onClick: () => { count += 5000; closeCheats(); } },
       { label: 'Fill Fury', onClick: () => { if (!furyOn) startFury(); closeCheats(); } },
       { label: 'Next food', onClick: () => { setStage(stage % 8 + 1); closeCheats(); } },
       { label: 'Food', fields: [{ key: 'stage', label: 'Stage', value: 1, min: 1, max: 8 }], onClick: ({ stage }) => { setStage(stage); closeCheats(); } },
