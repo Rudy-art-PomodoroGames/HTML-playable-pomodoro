@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 83;
+const BUILD = 84;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -392,7 +392,9 @@ const fire = EmberFire.create(CONFIG.fire);
 const FOODS = EmberFoods.build();           // key -> { name, sprite, strip (4 frames), w, h }
 // On-screen width of each metal object, in sprite pixels (3 per game pixel); its height follows its art.
 const REF_W = 42;                             // the old log's width: the reference size (colliders, icons)
-for (const [k, w] of Object.entries({ tin: 18, copper: 36, bronze: 30, iron: 30, steel: 44, silver: 36, gold: 34, star: 36 })) FOODS[k].w = w;
+// Width of each food picture in art pixels (assets/food-<key>.png). One art pixel = 2 game pixels, like the room,
+// at the fire's default pixel scale: w (sprite units) = art pixels x 2 x FOOD_RES / 4.5.
+for (const [k, n] of Object.entries({ tin: 14, copper: 27, bronze: 22, iron: 22, steel: 33, silver: 27, gold: 25, star: 27 })) FOODS[k].w = n * 2 * 3 / 4.5;
 const FOOD_RES = 3;                         // sprite pixels per game pixel
 const FOOD_FRAMES = 4;
 const LOG_GW = REF_W / FOOD_RES;            // the reference width in game pixels (14)

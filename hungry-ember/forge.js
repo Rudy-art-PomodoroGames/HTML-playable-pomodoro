@@ -35,9 +35,11 @@
   }
   function fit(img, cx, cy, size, alpha = 1) {
     if (!img) return;
-    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = size / Math.max(w, h);
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    // Small pixel art (the 32 x 32 knives) is drawn at a whole scale (x2, x3) so every pixel keeps the same size.
+    const k = Math.max(w, h) <= 64 ? Math.max(1, Math.floor(size / Math.max(w, h))) : size / Math.max(w, h);
     ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, cx - w * k / 2, cy - h * k / 2, w * k, h * k); ctx.restore();
+    ctx.drawImage(img, Math.round(cx - w * k / 2), Math.round(cy - h * k / 2), w * k, h * k); ctx.restore();
   }
 
   // The padlock from the collection mockup, redrawn as true pixel art (12 x 14), drawn at whole-pixel scales.
@@ -184,7 +186,7 @@
     pxBox(d.x + 8, d.y + 8, 112, d.h - 18, 'inset');
     const im = knifeImg(k), pulse = flash > 0 ? 1 + Math.sin(flash * 20) * 0.08 : 1;
     const showColor = page === 'forge' ? open : known;
-    if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2, 104 * pulse, showColor ? 1 : open ? 0.6 : 0.35);
+    if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2 + (pulse - 1) * 40,  104, showColor ? 1 : open ? 0.6 : 0.35);
     if (!open) drawLock(d.x + 64, d.y + d.h / 2, 3);
     const tx = d.x + 130, tw = d.w - 140;
     ctx.font = `700 16px ${UI_FONT}`;
@@ -219,7 +221,7 @@
       const k = c.k, open = unlocked(k), known = forged[k.key];
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
-      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, c.w * 0.78, color ? 1 : open ? 0.5 : 0.3);
+      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, 64, color ? 1 : open ? 0.5 : 0.3);
       if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 12, 11, INK); }
       else if (known) text('✓', c.x + c.w - 11, c.y + 12, 15, OK, 'center', 700);
     }
