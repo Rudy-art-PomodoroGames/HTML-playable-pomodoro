@@ -1,4 +1,5 @@
-// Hungry Ember: the bottom nav bar (shop, forge, collection) and the FORGE and COLLECTION pages.
+// Hungry Ember: the bottom nav bar (shop, forge) and the FORGE page, which is also the knife collection
+// (forged knives get a ✓, KNIVES n / 12 counts them).
 // Loaded after game.js: it uses its globals (ctx, W, H, CONFIG, count, stage, pixelText, ...).
 // The 12 knives: recipe (at most 2 ingot types), coin fee and perk. Amounts and perks are first guesses.
 // Each forged knife's perk is applied for good: stat + amt (see STATS). Several knives on one stat add up.
@@ -163,7 +164,7 @@
     if (d && d.knives) for (const k of KNIVES) if (d.knives[k.key]) forged[k.key] = true;
   } catch (e) {}
 
-  let page = null;                                      // null (the fire), 'forge' or 'collection'
+  let page = null;                                      // null (the fire) or 'forge'
   let sel = 0;                                          // selected knife on the open page
   let flash = 0;                                        // "NEW KNIFE!" animation timer
   let shopNote = 0;                                     // "Coming soon" timer for the greyed shop button
@@ -180,7 +181,6 @@
     return [
       { id: 'shop', label: 'SHOP', x: W / 2 - bw * 1.5 - gap, y, w: bw, h, off: true },
       { id: 'forge', label: 'FORGE', x: W / 2 - bw / 2, y, w: bw, h },
-      { id: 'collection', label: 'COLLECTION', x: W / 2 + bw / 2 + gap, y, w: bw, h },
     ];
   }
   function detailRect() { const p = panel(); return { x: p.x + 10, y: p.y + 42, w: p.w - 20, h: 150 }; }
@@ -257,7 +257,7 @@
     pxBox(p.x, p.y, p.w, p.h, 'panel');
     // title ribbon
     pxBox(W / 2 - 90, p.y - 14, 180, 40, 'card');
-    text(page === 'forge' ? 'FORGE' : 'COLLECTION', W / 2, p.y + 5, 22, INK, 'center', 700);
+    text('FORGE', W / 2, p.y + 5, 22, INK, 'center', 700);
     // close X
     const c = closeRect();
     pxBox(c.x + 2, c.y + 2, c.w - 4, c.h - 4, 'red');
@@ -284,10 +284,6 @@
     lines.slice(0, 2).forEach((ln, i) => text(ln, tx, d.y + 20 + i * 18, 16, INK, 'left', 700));
     const py = d.y + 22 + Math.min(2, lines.length) * 17;
     text(showColor ? k.perk : 'Forge it to discover it', tx, py, 14, showColor ? PERK : INK, 'left', 600);
-    if (page === 'collection') {
-      text(known ? 'IN YOUR COLLECTION' : open ? 'NOT FORGED YET' : 'LOCKED', tx, d.y + d.h - 22, 13, known ? OK : INK, 'left');
-      return;
-    }
     // recipe: ingots (have / need), then the coin fee
     let ry = py + 22;
     for (const [m, n] of Object.entries(k.cost)) {

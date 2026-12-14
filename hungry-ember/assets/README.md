@@ -22,7 +22,7 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 
 `button.png`: the Chew button, a 25×27 pixel-art 9-slice (borders: 3 left, 3 top, 3 right, 6 bottom, in ⚙ button.slice). Taken from the RefUI sheet (Sprout Lands UI pack): check its licence before shipping.
 
-## Forge and collection (build 79)
+## Forge (build 79; the collection page was merged into it in build 97)
 - `knives/<key>.png`: the 12 knives (256×256, Layer), keys listed in `forge.js`.
 - Ingots: drawn by code in forge.js (makeIngot), one clean pixel shape recoloured per metal; big (pops out of the fire) and small (forge recipe).
-- `nav-shop.png`, `nav-forge.png`, `nav-collection.png`: the bottom bar icons (Layer).
+- `nav-shop.png`, `nav-forge.png`: the bottom bar icons (hand-pixelled, 18×18).

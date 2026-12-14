@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 96;
+const BUILD = 97;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -353,7 +353,7 @@ const CONFIG_HELP = {
   'ingot.speed': 'How hard the ingot is thrown out of the mouth.',
   'ingot.spread': 'How wide the ingot throw can go, left or right (0 = straight up).',
   'ingot.life': 'Seconds an ingot stays on screen before it goes puff.',
-  'nav.on': 'Show the bottom bar: SHOP (greyed, later), FORGE (middle) and COLLECTION. The upgrade panels move up to make room.',
+  'nav.on': 'Show the bottom bar: SHOP (greyed, later) and FORGE (middle; the forge page is also the knife collection). The upgrade panels move up to make room.',
   'nav.height': 'Height of the bottom bar, in game pixels.',
   'nav.iconSize': 'Size of the icons in the bottom bar.',
   'nav.labelSize': 'Text size of the labels under the icons in the bottom bar.',
@@ -1040,7 +1040,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
-  if (window.Forge && Forge.tap(x, y)) return;                // bottom bar, FORGE and COLLECTION pages
+  if (window.Forge && Forge.tap(x, y)) return;                // bottom bar and the FORGE page
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
@@ -1442,7 +1442,7 @@ function frame() {
   drawCoins();
   drawHits();
   drawHud();
-  if (window.Forge) Forge.draw(dt);                            // FORGE / COLLECTION page and the bottom bar
+  if (window.Forge) Forge.draw(dt);                            // FORGE page and the bottom bar
   drawInfo();
 
   if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square
