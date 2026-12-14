@@ -24,5 +24,5 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 
 ## Forge and collection (build 79)
 - `knives/<key>.png`: the 12 knives (256×256, Layer), keys listed in `forge.js`.
-- `ingots/<metal>.png`: one ingot per metal, recoloured in code from one grey Layer master.
+- Ingots: drawn by code in forge.js (makeIngot), one clean pixel shape recoloured per metal; big (pops out of the fire) and small (forge recipe).
 - `nav-shop.png`, `nav-forge.png`, `nav-collection.png`: the bottom bar icons (Layer).

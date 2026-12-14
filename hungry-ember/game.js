@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 93;
+const BUILD = 94;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -347,7 +347,7 @@ const CONFIG_HELP = {
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
   sceneUp: 'How many game pixels the room and the fire are drawn higher, to leave a margin above the upgrade panels. Reload the page to apply.',
-  'ingot.size': 'Width of an ingot popping out of the fire, in game pixels. Snaps to a whole pixel scale of the 15 px ingot art (30 = x2, 60 = x4).',
+  'ingot.size': 'Width of an ingot popping out of the fire, in game pixels. Snaps to a whole pixel scale of the 15 px ingot art (the 30 px ingot art: 60 = x2, same pixel size as the room).',
   'ingot.perObject': 'Ingots of that metal given for each object eaten.',
   'ingot.furyMult': 'In Fury, ingots per object are multiplied by this (the metal jackpot).',
   'ingot.speed': 'How hard the ingot is thrown out of the mouth.',
@@ -875,8 +875,8 @@ function drawIngots() {
   const s = CONFIG.ingot.size;
   ctx.save(); ctx.imageSmoothingEnabled = false;
   for (const k of ingotDrops) {
-    const im = Forge.ingotImage(k.kind); if (!im || !im.naturalWidth) continue;
-    const z = snapPx(Math.max(1, Math.round(s / im.naturalWidth))), w = im.naturalWidth * z, h = im.naturalHeight * z;   // whole pixel scale (x4)
+    const im = Forge.ingotImage(k.kind); if (!im) continue;
+    const z = snapPx(Math.max(1, Math.round(s / im.width))), w = im.width * z, h = im.height * z;   // whole pixel scale (x2: the room's pixel size)
     ctx.drawImage(im, snapPos(k.x - w / 2), snapPos(k.y - h / 2), w, h);   // no rotation: stays pixel perfect
   }
   ctx.restore();

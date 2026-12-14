@@ -48,7 +48,48 @@
   const imgs = {};
   const load = (src) => { if (!imgs[src]) { const i = new Image(); i.src = src; imgs[src] = i; } const i = imgs[src]; return i.complete && i.naturalWidth ? i : null; };
   const knifeImg = (k) => load(`assets/knives/${k.key}.png?v=${BUILD}`);
-  const ingotImg = (m) => load(`assets/ingots/${m}.png?v=${BUILD}`);
+  // Ingots are drawn by code as clean pixel art: one shape, recoloured per metal with a 5-colour ramp
+  // (outline, dark, mid, light, shine). Sides only use clean steps (1 px every 3 rows on the front,
+  // 1 px per row on the top), so no jagged lines. Two sizes: 'big' pops out of the fire (30 px wide,
+  // drawn x2 = the room's pixel size), 'small' is the forge recipe icon (15 px wide).
+  const INGOT_RAMP = {
+    tin: ['#2c3d2c', '#5c7a5c', '#86a886', '#b4d2b2', '#e4ffe4'],
+    copper: ['#4a1c0c', '#a24a26', '#d0703e', '#f0a070', '#ffd8b8'],
+    bronze: ['#3e2808', '#8a5a1c', '#b88a34', '#dcb45a', '#fff0b0'],
+    iron: ['#1e2026', '#4a4e58', '#6e7480', '#9aa0aa', '#d0d4dc'],
+    steel: ['#1c2a3c', '#4a6a8c', '#78a0c8', '#a8cbee', '#eef8ff'],
+    silver: ['#3a3440', '#8a8494', '#bcb6c6', '#e2dcea', '#ffffff'],
+    gold: ['#5a3600', '#c07a00', '#f0b020', '#ffd84a', '#fff6c0'],
+    star: ['#140c30', '#3a2a8a', '#5a48d0', '#8a7cf0', '#d4ccff'],
+  };
+  const INGOT_SHAPE = { big: { w: 30, front: 9, top: 5 }, small: { w: 15, front: 5, top: 3 } };
+  const ingotCache = {};
+  function makeIngot(m, size) {
+    const { w, front, top } = INGOT_SHAPE[size], R = INGOT_RAMP[m] || INGOT_RAMP.iron, h = front + top;
+    // left inset of each row, from the bottom (row h-1) up
+    const inset = [];
+    for (let j = 0; j < h; j++) inset[h - 1 - j] = j < front ? Math.floor(j / 3) : Math.floor((front - 1) / 3) + (j - front + 1);
+    const inS = (x, y) => y >= 0 && y < h && x >= inset[y] && x < w - inset[y];
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const ridge = top;                                  // first row of the front face
+    for (let y = 0; y < h; y++) for (let x = inset[y]; x < w - inset[y]; x++) {
+      let col;
+      if (!inS(x - 1, y) || !inS(x + 1, y) || !inS(x, y - 1) || !inS(x, y + 1)) col = R[0];          // outline
+      else if (y === ridge) col = R[4];                                                               // bright top edge of the front
+      else if (y < ridge) col = R[3];                                                                 // top face
+      else if (y === h - 2) col = R[1];                                                               // bottom row: dark
+      else if (!inS(x - 2, y) || (y > ridge && x === inset[y] + 1)) col = R[3];                       // left side catches the light
+      else if (!inS(x + 2, y)) col = R[1];                                                            // right side in shade
+      else col = R[2];                                                                                // front face
+      g.fillStyle = col; g.fillRect(x, y, 1, 1);
+    }
+    // shine on the top face, left
+    const sx = inset[1] + 2;
+    g.fillStyle = R[4]; g.fillRect(sx, 1, Math.max(1, Math.round(w / 10)), 1); if (size === 'big') g.fillRect(sx - 1, 2, 2, 1);
+    return c;
+  }
+  const ingotImg = (m, size = 'small') => ingotCache[m + size] || (ingotCache[m + size] = makeIngot(m, size));
   const navImg = (n) => load(`assets/nav-${n}.png?v=${BUILD}`);
   const darkCache = new WeakMap();
   function darkOf(img) {                                // a black silhouette: unknown knives
@@ -313,7 +354,8 @@
     bonus: (stat) => bonus(stat),
     get page() { return page; },
     addIngot(m, n) { if (m in ingots) ingots[m] += n; },
-    ingotImage: (m) => ingotImg(m),
+    ingotImage: (m) => ingotImg(m, 'big'),
+    smallIngot: (m) => ingotImg(m, 'small'),
     give(n) { for (const m of METALS) ingots[m] += n; saveProgress(); },
     save: () => ({ ingots, knives: forged }),
     reset() { for (const m of METALS) ingots[m] = 0; for (const k in forged) delete forged[k]; page = null; },
