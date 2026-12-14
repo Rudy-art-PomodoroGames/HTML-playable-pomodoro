@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 87;
+const BUILD = 88;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -108,7 +108,7 @@ const CONFIG = {
     thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 1, textSize: 13,   // the vertical thermometer on the left
   },
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
-    need: [400, 600, 800, 1000, 1200, 1600, 2000],   // foods to eat to go 1→2 (tin can→copper pan), 2→3, … 7→8
+    need: [120, 400, 700, 1000, 1300, 1700, 2100],   // foods to eat to go 1→2 (tin can→copper pan), 2→3, … 7→8
     y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
