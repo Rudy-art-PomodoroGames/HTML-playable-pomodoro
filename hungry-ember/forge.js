@@ -61,9 +61,10 @@
     if (!img) return;
     const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
     // Small pixel art (the 32 x 32 knives) is drawn at a fixed scale step (x1.5, x2, x3), never in between.
-    const k = Math.max(w, h) <= 64 ? Math.max(1, Math.floor(size * 2 / Math.max(w, h)) / 2) : size / Math.max(w, h);
+    // and each art pixel is rounded to whole device pixels (snapPx), so all pixels are exactly the same size.
+    const k = Math.max(w, h) <= 64 ? snapPx(Math.max(1, Math.floor(size * 2 / Math.max(w, h)) / 2)) : size / Math.max(w, h);
     ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, Math.round(cx - w * k / 2), Math.round(cy - h * k / 2), w * k, h * k); ctx.restore();
+    ctx.drawImage(img, snapPos(cx - w * k / 2), snapPos(cy - h * k / 2), w * k, h * k); ctx.restore();
   }
 
   // The padlock from the collection mockup, redrawn as true pixel art (12 x 14), drawn at whole-pixel scales.

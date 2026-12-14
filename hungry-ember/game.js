@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 92;
+const BUILD = 93;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -366,9 +366,26 @@ const CONFIG_HELP = {
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const W = canvas.width;
-const H = canvas.height;
-const FIRE_X = W / 2, FIRE_Y = H * 0.72 - CONFIG.sceneUp;
+// Responsive: the game is always 360 game units wide; its height follows the browser window (at least 560,
+// the height everything was designed for). The canvas is drawn at the phone's real resolution (VIEW_K device
+// pixels per game unit). The room covers the screen (scaled by SCENE_S) and the fire stays on its fireplace.
+const BASE_H = 560;
+const W = 360;
+const H = Math.round(Math.max(BASE_H, Math.min(W * 2.4, W * innerHeight / Math.max(1, innerWidth))));
+const SCENE_S = H / BASE_H;
+const FIRE_X = W / 2, FIRE_Y = (BASE_H * 0.72 - CONFIG.sceneUp) * SCENE_S;
+let VIEW_K = 1;
+function fitCanvas() {
+  const vw = innerWidth, vh = innerHeight, cssW = Math.min(vw, vh * W / H), dpr = window.devicePixelRatio || 1;
+  document.documentElement.style.setProperty('--w', cssW + 'px');
+  canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssW * H / W * dpr);
+  VIEW_K = canvas.width / W;
+}
+fitCanvas();
+addEventListener('resize', fitCanvas);
+// Pixel art: a size in game units rounded to whole device pixels (so every art pixel has the same size).
+const snapPx = (v) => Math.max(1, Math.round(v * VIEW_K)) / VIEW_K;
+const snapPos = (v) => Math.round(v * VIEW_K) / VIEW_K;
 
 if (window.SettingsPanel) {
   SettingsPanel.init({
@@ -733,7 +750,7 @@ function buttonPos() {
   const s = CONFIG.shop, img = panelImg(), h = s.width * img.height / img.width;
   const n = shopKeys().length;
   const navUp = window.Forge ? Forge.navH() : 0;             // the bottom bar pushes the panels up
-  return { x: W / 2, y: H * s.y - navUp, w: s.width * n + s.gap * (n - 1), h };
+  return { x: W / 2, y: H - BASE_H * (1 - s.y) - navUp, w: s.width * n + s.gap * (n - 1), h };
 }
 function panelRect(i) {
   const s = CONFIG.shop, b = buttonPos();
@@ -859,8 +876,8 @@ function drawIngots() {
   ctx.save(); ctx.imageSmoothingEnabled = false;
   for (const k of ingotDrops) {
     const im = Forge.ingotImage(k.kind); if (!im || !im.naturalWidth) continue;
-    const z = Math.max(1, Math.round(s / im.naturalWidth)), w = im.naturalWidth * z, h = im.naturalHeight * z;   // whole pixel scale (x2)
-    ctx.drawImage(im, Math.round(k.x - w / 2), Math.round(k.y - h / 2), w, h);   // no rotation: stays pixel perfect
+    const z = snapPx(Math.max(1, Math.round(s / im.naturalWidth))), w = im.naturalWidth * z, h = im.naturalHeight * z;   // whole pixel scale (x4)
+    ctx.drawImage(im, snapPos(k.x - w / 2), snapPos(k.y - h / 2), w, h);   // no rotation: stays pixel perfect
   }
   ctx.restore();
 }
@@ -1398,6 +1415,7 @@ let workMs = 0, windowStart = performance.now(), cpuPct = 0;
 function frame() {
   const now = performance.now();
   const work0 = now;
+  ctx.setTransform(VIEW_K, 0, 0, VIEW_K, 0, 0);                 // game units -> device pixels
   const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
   last = now;
 
@@ -1406,7 +1424,7 @@ function frame() {
   fire.update(dt);
 
   // The living room, its flickering firelight, and the Fury look (red room, speed lines).
-  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'), CONFIG.sceneUp);
+  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'), CONFIG.sceneUp, SCENE_S);
   fire.draw(ctx, FIRE_X, FIRE_Y);
   drawPile();
   drawRings();
@@ -1418,7 +1436,7 @@ function frame() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp);                                       // dark soft edge on top, to focus on the fire
+  room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp, SCENE_S);                                       // dark soft edge on top, to focus on the fire
   drawShop();
   drawIngots();
   drawCoins();

@@ -394,22 +394,23 @@
     for (let i = 0; i < 36; i++) lines.push(newLine(false));
 
     // up: the scene is drawn this many game pixels higher (its picture is taller, so the floor fills the bottom).
-    function draw(ctx, dt, heat, furyMix, baseImg, lightImg, up = 0) {
+    function draw(ctx, dt, heat, furyMix, baseImg, lightImg, up = 0, s = 1) {   // s: scale to cover a taller screen
       const fury = furyMix > 0.5;
       const k1 = step(fl[0], dt, fury), k2 = step(fl[1], dt, fury);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       const src = baseImg || base, rh = W * (src.naturalHeight || src.height) / (src.naturalWidth || src.width);
-      ctx.drawImage(src, 0, -up, W, rh);
+      const rx = (W - W * s) / 2, ry = -up * s, rw = W * s, rhs = rh * s;   // centred on the fire, covers the screen
+      ctx.drawImage(src, rx, ry, rw, rhs);
       ctx.globalCompositeOperation = 'lighter';
       const boost = heat * 0.25 + furyMix * 0.2;
       if (lightImg) {                                                    // replaced in 🎨: one layer
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(lightImg, 0, -up, W, rh);
+        ctx.drawImage(lightImg, rx, ry, rw, rhs);
       } else {
         const L = lightOf(baseImg);                                      // the room's own bright pixels
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(L.near, 0, -up, W, rh);                               // the far light was removed: only the fireplace glows
+        ctx.drawImage(L.near, rx, ry, rw, rhs);                               // the far light was removed: only the fireplace glows
       }
       // Fury: the room turns red, then speed lines shoot up.
       if (furyMix > 0) {
@@ -437,12 +438,12 @@
     // Vignette: a dark, soft edge around the screen that pulls the eye to the fire. Built once.
     // hole: size of the clear centre, 0 to 0.95 of the half-width (the dark ring gets thinner as it grows).
     const vignette = document.createElement('canvas'); vignette.width = W; vignette.height = H;
-    let vignetteHole = -1, vignetteUp = 0;
-    function buildVignette(hole, up) {
-      vignetteHole = hole; vignetteUp = up;
+    let vignetteHole = -1, vignetteUp = 0, vignetteS = 1;
+    function buildVignette(hole, up, s = 1) {
+      vignetteHole = hole; vignetteUp = up; vignetteS = s;
       const g = vignette.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-      const cx = W / 2, cy = H * 0.52 - up;
+      const cx = W / 2, cy = (H / s * 0.52 - up) * s;
       g.translate(cx, cy); g.scale(1, H / W * 0.85);               // an ellipse, taller than wide
       const r = W * 0.5;                                            // reaches the screen sides: black there at full strength
       const gr = g.createRadialGradient(0, 0, r * Math.min(0.95, Math.max(0, hole)), 0, 0, r);
@@ -454,10 +455,10 @@
       g.fillRect(-r * 2, -r * 2, r * 4, r * 4);
     }
     // amount: 0 = no vignette, 1 = 100% black at the edges.
-    function drawVignette(ctx, amount = 1, hole = 0.45, up = 0) {
+    function drawVignette(ctx, amount = 1, hole = 0.45, up = 0, s = 1) {
       if (amount <= 0) return;
-      if (hole !== vignetteHole || up !== vignetteUp) buildVignette(hole, up);
-      ctx.save(); ctx.globalAlpha = Math.min(1, amount); ctx.drawImage(vignette, 0, 0); ctx.restore();
+      if (hole !== vignetteHole || up !== vignetteUp || s !== vignetteS) buildVignette(hole, up, s);
+      ctx.save(); ctx.globalAlpha = Math.min(1, amount); ctx.drawImage(vignette, 0, 0, W, H); ctx.restore();
     }
 
     return { draw, drawVignette, base, light: both, lightOf, PW, PH };
