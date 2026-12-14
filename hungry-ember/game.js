@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 80;
+const BUILD = 81;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -121,6 +121,7 @@ const CONFIG = {
     autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes its chewing {pct}% stronger.' },    // damage per auto hit × mult per level
   },
   showStats: true,
+  sceneUp: 56,
   ingot: { size: 30, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
   nav: { on: true, height: 62, iconSize: 36, labelSize: 11 },
   cheat: { size: 50, doubleTapTime: 0.4 },
@@ -345,6 +346,7 @@ const CONFIG_HELP = {
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
+  sceneUp: 'How many game pixels the room and the fire are drawn higher, to leave a margin above the upgrade panels. Reload the page to apply.',
   'ingot.size': 'Size of an ingot popping out of the fire when an object is eaten.',
   'ingot.perObject': 'Ingots of that metal given for each object eaten.',
   'ingot.furyMult': 'In Fury, ingots per object are multiplied by this (the metal jackpot).',
@@ -366,7 +368,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
-const FIRE_X = W / 2, FIRE_Y = H * 0.72;
+const FIRE_X = W / 2, FIRE_Y = H * 0.72 - CONFIG.sceneUp;
 
 if (window.SettingsPanel) {
   SettingsPanel.init({
@@ -1389,7 +1391,7 @@ function frame() {
   fire.update(dt);
 
   // The living room, its flickering firelight, and the Fury look (red room, speed lines).
-  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'));
+  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'), CONFIG.sceneUp);
   fire.draw(ctx, FIRE_X, FIRE_Y);
   drawPile();
   drawRings();
@@ -1401,7 +1403,7 @@ function frame() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole);                                       // dark soft edge on top, to focus on the fire
+  room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp);                                       // dark soft edge on top, to focus on the fire
   drawShop();
   drawIngots();
   drawCoins();

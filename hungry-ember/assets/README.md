@@ -12,7 +12,7 @@ Drop art here with these exact file names (WebP or PNG). Anything missing uses t
 | `food-silver` | Metal object 6: silver teapot | any scale |
 | `food-gold` | Metal object 7: gold trophy | any scale |
 | `food-star` | Metal object 8: meteorite (star metal) | any scale |
-| `room` | The living room background. **In the repo**: `room.png` (the cozy stone fireplace) | 180×280 (shown at 360×560), any scale |
+| `room` | The living room background. **In the repo**: `room.png` (the cozy stone fireplace) | 180×308 (shown 360 wide, drawn `sceneUp` higher), any scale |
 | `roomLight` | Optional. The room's firelight: only the bright pixels, transparent elsewhere, added on top with a flickering opacity. Leave it out: the game makes it from `room` | Same size as `room` |
 
 The size on screen of each metal object is set in game.js (width in sprite pixels, 3 per game pixel). The old wooden foods are kept in `assets/wood/`.

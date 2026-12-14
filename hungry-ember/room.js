@@ -358,7 +358,7 @@
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4;
           if (d[i + 3] < 128) continue;
-          const f = bandFine(Math.floor(x * PW * 4 / w), Math.floor(y * PH * 4 / h));
+          const f = bandFine(Math.floor(x * PW * 4 / w), Math.floor(y * PW * 4 / w));   // same scale both ways: a taller image only adds floor at the bottom
           if (f.near !== wantNear) continue;
           const v = lit([d[i], d[i + 1], d[i + 2]], f.b * LIGHT);
           out.data[i] = v[0]; out.data[i + 1] = v[1]; out.data[i + 2] = v[2]; out.data[i + 3] = 255;
@@ -393,21 +393,23 @@
     }
     for (let i = 0; i < 36; i++) lines.push(newLine(false));
 
-    function draw(ctx, dt, heat, furyMix, baseImg, lightImg) {
+    // up: the scene is drawn this many game pixels higher (its picture is taller, so the floor fills the bottom).
+    function draw(ctx, dt, heat, furyMix, baseImg, lightImg, up = 0) {
       const fury = furyMix > 0.5;
       const k1 = step(fl[0], dt, fury), k2 = step(fl[1], dt, fury);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(baseImg || base, 0, 0, W, H);
+      const src = baseImg || base, rh = W * (src.naturalHeight || src.height) / (src.naturalWidth || src.width);
+      ctx.drawImage(src, 0, -up, W, rh);
       ctx.globalCompositeOperation = 'lighter';
       const boost = heat * 0.25 + furyMix * 0.2;
       if (lightImg) {                                                    // replaced in 🎨: one layer
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(lightImg, 0, 0, W, H);
+        ctx.drawImage(lightImg, 0, -up, W, rh);
       } else {
         const L = lightOf(baseImg);                                      // the room's own bright pixels
         ctx.globalAlpha = Math.min(1, 0.2 + 0.8 * k1 + boost);
-        ctx.drawImage(L.near, 0, 0, W, H);                               // the far light was removed: only the fireplace glows
+        ctx.drawImage(L.near, 0, -up, W, rh);                               // the far light was removed: only the fireplace glows
       }
       // Fury: the room turns red, then speed lines shoot up.
       if (furyMix > 0) {
@@ -435,12 +437,12 @@
     // Vignette: a dark, soft edge around the screen that pulls the eye to the fire. Built once.
     // hole: size of the clear centre, 0 to 0.95 of the half-width (the dark ring gets thinner as it grows).
     const vignette = document.createElement('canvas'); vignette.width = W; vignette.height = H;
-    let vignetteHole = -1;
-    function buildVignette(hole) {
-      vignetteHole = hole;
+    let vignetteHole = -1, vignetteUp = 0;
+    function buildVignette(hole, up) {
+      vignetteHole = hole; vignetteUp = up;
       const g = vignette.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-      const cx = W / 2, cy = H * 0.52;
+      const cx = W / 2, cy = H * 0.52 - up;
       g.translate(cx, cy); g.scale(1, H / W * 0.85);               // an ellipse, taller than wide
       const r = W * 0.5;                                            // reaches the screen sides: black there at full strength
       const gr = g.createRadialGradient(0, 0, r * Math.min(0.95, Math.max(0, hole)), 0, 0, r);
@@ -452,9 +454,9 @@
       g.fillRect(-r * 2, -r * 2, r * 4, r * 4);
     }
     // amount: 0 = no vignette, 1 = 100% black at the edges.
-    function drawVignette(ctx, amount = 1, hole = 0.45) {
+    function drawVignette(ctx, amount = 1, hole = 0.45, up = 0) {
       if (amount <= 0) return;
-      if (hole !== vignetteHole) buildVignette(hole);
+      if (hole !== vignetteHole || up !== vignetteUp) buildVignette(hole, up);
       ctx.save(); ctx.globalAlpha = Math.min(1, amount); ctx.drawImage(vignette, 0, 0); ctx.restore();
     }
 
