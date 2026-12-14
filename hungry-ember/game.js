@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 101;
+const BUILD = 102;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -62,7 +62,7 @@ const CONFIG = {
   vignette: 0.46,
   vignetteHole: 0.83,
   uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
-  hudFoods: { x: 296, y: 0.5, gap: 26, size: 2, hpSize: 16, unitSize: 11, unitColor: '#ff6a5a' },   // right side: every food thrown now, with its HP (a column)
+  menu: { x: 330, y: 31, rowGap: 25, textSize: 15, unitColor: '#ff6a5a' },   // top right: the menu card button; its popup lists every food, HP and coins
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -246,14 +246,11 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.mult': 'Auto attack upgrade: auto hit damage × this per level (1.1 = +10% each level, starting from idle.damage).',
-  'hudFoods.x': 'HP column on the right: centre of the food icons.',
-  'hudFoods.y': 'HP column on the right: height of its middle, 0 = top of the screen, 1 = bottom.',
-  'hudFoods.gap': 'HP column on the right: space between two rows.',
-  'hudFoods.size': 'HP column on the right: icon size (one game pixel of the food art).',
-  ...Object.fromEntries(EmberFoods.ORDER.map((k) => [`uiAngle.${k}`, `Tilt of the ${k} in the UI (milestone badges, top right, Food rate icon), in degrees. -45 = rising to the right, 0 = as drawn. The food in play is not affected.`])),
-  'hudFoods.hpSize': 'HP column on the right: size of the HP numbers (each food\'s full HP).',
-  'hudFoods.unitSize': 'HP column on the right: size of the word HP after each number.',
-  'hudFoods.unitColor': 'HP column on the right: colour of the word HP.',
+  'menu.x': 'Menu card button (top right): centre, from the left.',
+  'menu.y': 'Menu card button (top right): centre, from the top.',
+  'menu.rowGap': 'Menu popup: height of one row (one food).',
+  'menu.textSize': 'Menu popup: size of the names, HP and coins.',
+  'menu.unitColor': 'Menu popup: colour of the word HP.',
   'food.newShare': 'Every food reached so far is thrown, not only the newest. Share of throws that are the newest food (0.4 = 40%); the older ones share the rest equally. 0 = all foods equally likely.',
   textOutline: 'Outline colour of every text in the game (art guideline: one outline colour for all texts).',
   hudCoin: 'Size of the coin icon next to the total coins at the top of the screen.',
@@ -1052,6 +1049,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
   if (window.Forge && Forge.tap(x, y)) return;                // bottom bar and the FORGE page
+  { const r = menuRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { infoKey = 'menu'; return; } }   // menu card
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
@@ -1301,18 +1299,8 @@ function drawHud() {
   drawFuryBar();
   drawMilestones();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
-  // Right side, middle: every food thrown now (tin can at the top), each with its HP.
-  const hf = CONFIG.hudFoods, nF = Math.max(1, Math.min(8, Math.round(stage))), y0 = H * hf.y - (nF - 1) * hf.gap / 2;
-  ctx.textAlign = 'left';
-  for (let i = 0; i < nF; i++) {
-    const kind = stageKey(i + 1), y = y0 + i * hf.gap, fpx = hf.size * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
-    drawFood(kind, hf.x - 14, y, fpx, uiRot(kind));
-    const hpTxt = num(CONFIG.foods[kind].hp);
-    outlinedText(hpTxt, hf.x + 2, y + 1, hf.hpSize, '#ffffff');
-    ctx.font = `400 ${hf.hpSize}px ${gameFont()}`;
-    outlinedText('HP', hf.x + 2 + ctx.measureText(hpTxt).width + 3, y + 2, hf.unitSize, hf.unitColor);
-  }
-  const hf0 = { x: hf.x - 40, y: y0 + nF * hf.gap };
+  drawMenuBtn();
+  const hf0 = { x: CONFIG.menu.x - 60, y: CONFIG.menu.y + 26 };
   // Pieces waiting in the mouth: dev info, only with the double-tap tools on.
   if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, hf0.x, hf0.y, 12, '#e2d8ff'); }
   ctx.textAlign = 'center';
@@ -1376,6 +1364,66 @@ function drawMilestones() {
   ctx.restore();
 }
 
+// ---- Menu card (top right): opens a popup listing every food, its HP and its coins ----
+// The icon is hand-made pixel art, 12 x 14, drawn x2 like the room.
+const MENU_ICON = [
+  '..KKKKKKKK..',
+  '.KLLLLLLLLK.',
+  'KLLLLLLLLLLK',
+  'KLLRRRRRRLLK',
+  'KLLLLLLLLLLK',
+  'KLdLLddddLLK',
+  'KLLLLLLLLLLK',
+  'KLdLLdddddLK',
+  'KLLLLLLLLLLK',
+  'KLdLLdddLLLK',
+  'KLLLLLLLLLSK',
+  'KSLLLLLLLSSK',
+  '.KSSSSSSSSK.',
+  '..KKKKKKKK..',
+];
+const MENU_COL = { K: '#3a2014', L: '#f8e5c5', S: '#d6b283', R: '#c8322a', d: '#8a5a3a' };
+const menuRect = () => ({ x: CONFIG.menu.x - 14, y: CONFIG.menu.y - 16, w: 28, h: 32 });   // tap area
+function drawMenuBtn() {
+  const px = snapPx(2), x0 = snapPos(CONFIG.menu.x - 6 * px), y0 = snapPos(CONFIG.menu.y - 7 * px);
+  MENU_ICON.forEach((row, j) => [...row].forEach((ch, i) => { if (MENU_COL[ch]) { ctx.fillStyle = MENU_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
+}
+// The menu popup: the info popup art, stretched in the middle only (its top and bottom keep their shape).
+function drawMenu() {
+  const c = CONFIG.info, mc = CONFIG.menu, img = assetImg('info-popup') || iconFallback('popup');
+  ctx.save();
+  ctx.fillStyle = `rgba(0,0,0,${c.dim})`; ctx.fillRect(0, 0, W, H);
+  const w = c.width, nat = w * img.height / img.width, rows = 8, h = Math.max(nat, nat * 0.38 + rows * mc.rowGap + 20);
+  const x = W / 2 - w / 2, y = H * 0.45 - h / 2, iw = img.width, ih = img.height, t = 0.4, bt = 0.25;
+  ctx.imageSmoothingEnabled = iw > w * 1.5;
+  ctx.drawImage(img, 0, 0, iw, ih * t, x, y, w, nat * t);                                         // top
+  ctx.drawImage(img, 0, ih * t, iw, ih * (1 - t - bt), x, y + nat * t, w, h - nat * (t + bt));    // middle, stretched
+  ctx.drawImage(img, 0, ih * (1 - bt), iw, ih * bt, x, y + h - nat * bt, w, nat * bt);            // bottom
+  const cx = x + w * 0.475, bx = x + w * 0.1, bw = w * 0.76;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  pixelText('MENU', cx, y + nat * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
+  const n = Math.max(1, Math.min(8, Math.round(stage))), ci = assetImg('coin') || coinFallback, y0 = y + nat * 0.38;
+  for (let i = 0; i < rows; i++) {
+    const kind = stageKey(i + 1), ry = y0 + i * mc.rowGap, known = i < n;
+    const fpx = 1.6 * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
+    ctx.globalAlpha = known ? 1 : 0.45;
+    drawFood(kind, bx + 10, ry, fpx, uiRot(kind), 0, 1, false);
+    ctx.textAlign = 'left';
+    pixelText(known ? FOODS[kind].name : '???', bx + 26, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
+    if (known) {
+      ctx.textAlign = 'right';
+      const hp = num(CONFIG.foods[kind].hp);
+      pixelText('HP', bx + bw * 0.74, ry + 1, mc.textSize - 4, mc.unitColor, CONFIG.textOutline, 1);
+      ctx.font = `400 ${mc.textSize - 4}px ${gameFont()}`;
+      pixelText(hp, bx + bw * 0.74 - ctx.measureText('HP').width - 3, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
+      pixelText(num(CONFIG.foods[kind].value * (1 + perk('coins'))), bx + bw - 14, ry, mc.textSize, '#ffcf3f', CONFIG.textOutline, 1);
+      drawCoinFrame(ci, coinFrames(ci), 0, bx + bw - 5, ry, 13);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 // Popup explaining an upgrade: opens when a panel's title is tapped, any tap closes it.
 let infoKey = null;
 function wrapText(text, maxW) {
@@ -1386,6 +1434,7 @@ function wrapText(text, maxW) {
 }
 function drawInfo() {
   if (!infoKey) return;
+  if (infoKey === 'menu') { drawMenu(); return; }
   const c = CONFIG.info, img = assetImg('info-popup') || iconFallback('popup');
   // An upgrade (tap a panel title) or a knife perk (tap the blue eye on a knife: infoKey 'knife:<i>').
   const kn = String(infoKey).startsWith('knife:') && window.Forge ? Forge.perkInfo(+infoKey.slice(6)) : null;
