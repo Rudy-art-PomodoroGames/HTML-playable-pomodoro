@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 100;
+const BUILD = 101;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -895,7 +895,7 @@ function drawIngots() {
 // A coin vanishes: a cloud puff, and its "+value" pops up right there.
 function coinPuff(k) {
   puffs.push({ x: k.x, y: k.y, age: 0 });
-  popup(`+${num(k.v)}`, k.x, k.y - 10);
+  popup(`+${Math.max(1, Math.round(k.v))}`, k.x, k.y - 10);
 }
 function updateCoins(dt) {
   const c = CONFIG.coin, r = c.size / 2, b = buttonPos();
@@ -977,7 +977,7 @@ function endFury() {
   fire.burp(CONFIG.fury.burpOpen, CONFIG.fury.burpScale);
   rings.push({ age: 0 });
   popup('BURP!', m.x, m.y - 90, true);
-  if (bonus > 0) popup(`+${num(bonus)}`, m.x, m.y - 60);
+  if (bonus > 0) popup(`+${Math.round(bonus)}`, m.x, m.y - 60);
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs * 3);
   nextArrival = rand(CONFIG.food.minDelay, CONFIG.food.maxDelay) * foodMult();
 }
@@ -1295,7 +1295,7 @@ function drawHud() {
   // Counter: coin icon + total coins gained, top centre. No glow.
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  outlinedText(num(count), W / 2 - 10, 31, 26, '#ffcf3f');
+  outlinedText(String(Math.floor(count + 1e-6)), W / 2 - 10, 31, 26, '#ffcf3f');
   const ci = assetImg('coin') || coinFallback;
   drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
