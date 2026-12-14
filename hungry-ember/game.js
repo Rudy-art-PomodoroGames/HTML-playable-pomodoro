@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 79;
+const BUILD = 80;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -121,6 +121,7 @@ const CONFIG = {
     autoAtt: { title: 'AUTO ATT', base: 20, growth: 1.7, mult: 1.1, info: 'The fire chews on its own, even when you don\'t tap. Each level makes its chewing {pct}% stronger.' },    // damage per auto hit × mult per level
   },
   showStats: true,
+  ingot: { size: 30, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
   nav: { on: true, height: 62, iconSize: 36, labelSize: 11 },
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
@@ -344,6 +345,12 @@ const CONFIG_HELP = {
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
+  'ingot.size': 'Size of an ingot popping out of the fire when an object is eaten.',
+  'ingot.perObject': 'Ingots of that metal given for each object eaten.',
+  'ingot.furyMult': 'In Fury, ingots per object are multiplied by this (the metal jackpot).',
+  'ingot.speed': 'How hard the ingot is thrown out of the mouth.',
+  'ingot.spread': 'How wide the ingot throw can go, left or right (0 = straight up).',
+  'ingot.life': 'Seconds an ingot stays on screen before it goes puff.',
   'nav.on': 'Show the bottom bar: SHOP (greyed, later), FORGE (middle) and COLLECTION. The upgrade panels move up to make room.',
   'nav.height': 'Height of the bottom bar, in game pixels.',
   'nav.iconSize': 'Size of the icons in the bottom bar.',
@@ -799,12 +806,52 @@ function foodEaten() {
   }
 }
 // A coin spat out of the mouth, bouncing on the screen sides and on a floor above the button.
-function spawnCoin(m, v) {
+function spawnCoin(m, v, kind) {
   foodEaten();
   const c = CONFIG.coin;
   while (coins.length >= Math.max(1, c.max)) coinPuff(coins.shift());
   const ang = -Math.PI / 2 + (Math.random() * 2 - 1) * c.spread, sp = c.speed * rand(0.8, 1.15);
   coins.push({ v, x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: Math.random() * 6, age: 0, rest: false });
+  if (kind) spawnIngot(m, kind, ang);
+}
+// The object's metal comes out as an ingot (more in Fury), thrown to the other side from the coin.
+const ingotDrops = [];
+function spawnIngot(m, kind, coinAng) {
+  const g = CONFIG.ingot, n = Math.round(g.perObject * (furyOn ? g.furyMult : 1));
+  if (n <= 0 || !window.Forge) return;
+  Forge.addIngot(kind, n);
+  while (ingotDrops.length >= 12) ingotDrops.shift();
+  const side = Math.cos(coinAng) > 0 ? -1 : 1;
+  const ang = -Math.PI / 2 + side * Math.random() * g.spread, sp = g.speed * rand(0.8, 1.15);
+  ingotDrops.push({ kind, n, x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: 0, age: 0, rest: false });
+}
+function updateIngots(dt) {
+  const c = CONFIG.coin, g = CONFIG.ingot, r = g.size / 2, floor = buttonPos().y - c.floorGap - r;
+  for (let i = ingotDrops.length - 1; i >= 0; i--) {
+    const k = ingotDrops[i];
+    k.age += dt;
+    if (k.age >= g.life) { ingotDrops.splice(i, 1); puffs.push({ x: k.x, y: k.y, age: 0 }); popup(`+${k.n}`, k.x, k.y - 10); continue; }
+    if (k.rest) continue;
+    k.vy += c.gravity * dt; k.x += k.vx * dt; k.y += k.vy * dt;
+    k.a += k.vx * dt * 0.05;
+    if (k.x < r) { k.x = r; k.vx = Math.abs(k.vx) * c.bounce; }
+    if (k.x > W - r) { k.x = W - r; k.vx = -Math.abs(k.vx) * c.bounce; }
+    if (k.y > floor) {
+      k.y = floor; k.vy = -Math.abs(k.vy) * c.bounce; k.vx *= c.friction; k.a *= 0.5;
+      if (Math.abs(k.vy) < 40) { k.vy = 0; if (Math.abs(k.vx) < 8) { k.rest = true; k.a = 0; } }
+    }
+  }
+}
+function drawIngots() {
+  if (!window.Forge) return;
+  const s = CONFIG.ingot.size;
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  for (const k of ingotDrops) {
+    const im = Forge.ingotImage(k.kind); if (!im) continue;
+    const w = s, h = s * im.naturalHeight / im.naturalWidth;
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.a); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+  }
+  ctx.restore();
 }
 // A coin vanishes: a cloud puff, and its "+value" pops up right there.
 function coinPuff(k) {
@@ -899,7 +946,7 @@ function endFury() {
 function swallowPiece(m, label, kind) {
   const v = gain(label === 'Perfect!', kind);
   if (label) popup(label, m.x, m.y - 70, true);
-  spawnCoin(m, v);
+  spawnCoin(m, v, kind);
   fire.swallow();
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
 }
@@ -933,7 +980,7 @@ function chewTap() {
     if (p.hp <= 0) {
       pile.shift();
       if (best < 0) swallowPiece(m, undefined, p.kind);
-      else spawnCoin(m, gain(false, p.kind));
+      else spawnCoin(m, gain(false, p.kind), p.kind);
     }
   }
 }
@@ -1042,7 +1089,7 @@ function idleBurn(dt) {
     if (p.hp <= 0) {
       pile.shift();
       const v = gain(false, p.kind, false);
-      spawnCoin(m, v);
+      spawnCoin(m, v, p.kind);
       fire.swallow();
     }
   }
@@ -1052,6 +1099,7 @@ function updateFeeding(dt) {
   press = Math.max(0, press - dt * 6);
   idleBurn(dt);
   updateCoins(dt);
+  updateIngots(dt);
   // Arrivals: on their own, at random intervals. Tapping never spawns food.
   nextArrival -= dt;
   if (nextArrival <= 0) {
@@ -1355,6 +1403,7 @@ function frame() {
   }
   room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole);                                       // dark soft edge on top, to focus on the fire
   drawShop();
+  drawIngots();
   drawCoins();
   drawHits();
   drawHud();

@@ -80,10 +80,32 @@
   const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
   // ---- Drawing ----
-  const C = { panel: '#f3e3c0', edge: '#5a3418', card: '#e6cf9f', cardDark: '#b59a72', gold: '#ffd23f', green: '#5cb83a', greenDark: '#2f6e1c', red: '#e8322a' };
-  function box(x, y, w, h, fill, edge, r = 8, lw = 3) {
-    roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
-    if (edge) { ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.stroke(); }
+  const C = { gold: '#ffd23f', red: '#e8322a' };
+  // The mockup's look: pixel-stepped corners, a dark stroke, a lighter inner stroke and a darker
+  // band at the bottom that gives the thickness. Each theme: edge, depth (thickness), fill, light.
+  const T = {
+    panel: ['#673828', '#bd916a', '#ebcf9f', '#f8e5c5'],
+    card: ['#a27354', '#c69970', '#ebcda1', '#fee8c6'],
+    inset: ['#a27354', '#c69970', '#dcbc8a', '#ead2a8'],
+    locked: ['#7a5a42', '#8f7356', '#b89c78', '#c9b08c'],
+    green: ['#2f4a1c', '#708c46', '#a5c55a', '#c6de86'],
+    grey: ['#3e3e3e', '#7a7a7a', '#a9a9a9', '#c6c6c6'],
+    gold: ['#6e4210', '#c98f1c', '#ffd23f', '#ffeb94'],
+    red: ['#4e120c', '#a32018', '#e8322a', '#ff8070'],
+  };
+  function step(x, y, w, h, c, col) {                  // a rectangle with cut (pixel-stepped) corners
+    if (w <= 0 || h <= 0) return;
+    ctx.fillStyle = col; ctx.fillRect(x + c, y, w - 2 * c, h); ctx.fillRect(x, y + c, w, h - 2 * c);
+  }
+  function pxBox(x, y, w, h, theme, sel) {
+    const [edge, depth, fill, light] = T[theme], D = 4;
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    step(x, y, w, h, 3, sel ? C.gold : edge);
+    if (sel) step(x + 2, y + 2, w - 4, h - 4, 2, edge);
+    const i = sel ? 4 : 2;
+    step(x + i, y + i, w - 2 * i, h - 2 * i, 2, depth);
+    step(x + i, y + i, w - 2 * i, h - 2 * i - D, 2, light);
+    step(x + i + 2, y + i + 2, w - 2 * i - 4, h - 2 * i - D - 4, 2, fill);
   }
   const text = (t, x, y, size, fill = '#ffffff', align = 'center') => { ctx.textAlign = align; ctx.textBaseline = 'middle'; pixelText(t, x, y, size, fill, CONFIG.textOutline, 1); };
 
@@ -96,7 +118,7 @@
     for (const b of navButtons()) {
       const on = page === b.id, lift = b.id === 'forge' ? 8 : 0;
       ctx.globalAlpha = b.off ? 0.45 : 1;
-      box(b.x + 4, b.y + 6 - lift, b.w - 8, b.h - 10 + lift, on ? C.gold : C.panel, C.edge, 8, 3);
+      pxBox(b.x + 4, b.y + 6 - lift, b.w - 8, b.h - 10 + lift, b.off ? 'grey' : on ? 'gold' : 'card');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
       if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 6 - lift + is / 2 + 2, is); ctx.filter = 'none'; }
       text(b.label, b.x + b.w / 2, b.y + b.h - 13, CONFIG.nav.labelSize);
@@ -111,14 +133,14 @@
     const p = panel();
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, H - navH());
-    box(p.x, p.y, p.w, p.h, C.panel, C.edge, 12, 4);
+    pxBox(p.x, p.y, p.w, p.h, 'panel');
     // title ribbon
-    box(W / 2 - 90, p.y - 14, 180, 40, C.card, C.edge, 8, 3);
+    pxBox(W / 2 - 90, p.y - 14, 180, 40, 'card');
     text(page === 'forge' ? 'FORGE' : 'COLLECTION', W / 2, p.y + 6, 22);
     // close X
     const c = closeRect();
-    ctx.beginPath(); ctx.arc(c.x + c.w / 2, c.y + c.h / 2, 15, 0, Math.PI * 2); ctx.fillStyle = C.red; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.edge; ctx.stroke();
-    text('X', c.x + c.w / 2, c.y + c.h / 2 + 1, 18);
+    pxBox(c.x + 2, c.y + 2, c.w - 4, c.h - 4, 'red');
+    text('X', c.x + c.w / 2, c.y + c.h / 2 - 1, 18);
     drawDetail();
     drawGrid();
     const done = KNIVES.filter((k) => forged[k.key]).length;
@@ -129,8 +151,8 @@
   // The selected knife: big picture, name, perk; on the forge page also its recipe and the FORGE button.
   function drawDetail() {
     const d = detailRect(), k = KNIVES[sel], known = forged[k.key], open = unlocked(k);
-    box(d.x, d.y, d.w, d.h, C.card, C.edge, 10, 3);
-    box(d.x + 8, d.y + 8, 112, d.h - 16, '#d9bd88', null, 8);
+    pxBox(d.x, d.y, d.w, d.h, 'card');
+    pxBox(d.x + 8, d.y + 8, 112, d.h - 18, 'inset');
     const im = knifeImg(k), pulse = flash > 0 ? 1 + Math.sin(flash * 20) * 0.08 : 1;
     const showColor = page === 'forge' ? open : known;
     if (im) fit(showColor ? im : darkOf(im), d.x + 64, d.y + d.h / 2, 104 * pulse, showColor ? 1 : 0.6);
@@ -158,16 +180,14 @@
     const b = forgeBtn(), ok = canForge(k);
     if (known) { text('FORGED', b.x + b.w / 2, b.y + b.h / 2, 16, '#9dff7a'); return; }
     if (!open) { text('LOCKED', b.x + b.w / 2, b.y + b.h / 2, 16); return; }
-    ctx.globalAlpha = ok ? 1 : 0.5;
-    box(b.x, b.y, b.w, b.h, ok ? C.green : '#8a8a8a', ok ? C.greenDark : '#4a4a4a', 8, 3);
-    text('FORGE', b.x + b.w / 2, b.y + b.h / 2, 17);
-    ctx.globalAlpha = 1;
+    pxBox(b.x, b.y, b.w, b.h, ok ? 'green' : 'grey');
+    text('FORGE', b.x + b.w / 2, b.y + b.h / 2 - 2, 17);
   }
 
   function drawGrid() {
     for (const c of gridCells()) {
       const k = c.k, open = unlocked(k), known = forged[k.key];
-      box(c.x, c.y, c.w, c.h, open ? C.card : C.cardDark, c.i === sel ? C.gold : C.edge, 8, c.i === sel ? 4 : 2);
+      pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
       if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, c.w * 0.78, color ? 1 : 0.5);
       if (!open) text('LOCKED', c.x + c.w / 2, c.y + c.h - 10, 10);
@@ -209,6 +229,8 @@
   window.Forge = {
     KNIVES, ingots, forged, tap, draw, navH,
     get page() { return page; },
+    addIngot(m, n) { if (m in ingots) ingots[m] += n; },
+    ingotImage: (m) => ingotImg(m),
     give(n) { for (const m of METALS) ingots[m] += n; saveProgress(); },
     save: () => ({ ingots, knives: forged }),
     reset() { for (const m of METALS) ingots[m] = 0; for (const k in forged) delete forged[k]; page = null; },
