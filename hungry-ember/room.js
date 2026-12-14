@@ -312,6 +312,11 @@
     const d = Math.hypot(x + 0.5 - FX, (y + 0.5 - FY) * 1.1) + (BAYER[(y % 4) * 4 + (x % 4)] - 0.5) * 6;
     return d < 24 ? 1 : d < 35 ? 0.7 : d < 48 ? 0.45 : d < 64 ? 0.26 : 0.12;
   }
+  // The same light bands on a grid twice as fine (half-size pixels), for the detailed room image.
+  function bandFine(x, y) {
+    const d = Math.hypot((x + 0.5) / 2 - FX, ((y + 0.5) / 2 - FY) * 1.1) + (BAYER[(y % 4) * 4 + (x % 4)] - 0.5) * 6;
+    return d < 24 ? 1 : d < 35 ? 0.7 : d < 48 ? 0.45 : d < 64 ? 0.26 : 0.12;
+  }
   // What the fire's light adds to a surface of colour c, at strength k (warm, stronger on light surfaces).
   const lit = (c, k) => [Math.min(255, (c[0] * 0.95 + 70) * k), Math.min(255, (c[1] * 0.55 + 28) * k), Math.min(255, (c[2] * 0.22 + 6) * k), 255];
 
@@ -339,7 +344,7 @@
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4;
           if (d[i + 3] < 128) continue;
-          const b = band(Math.floor(x * PW / w), Math.floor(y * PH / h));
+          const b = bandFine(Math.floor(x * PW * 2 / w), Math.floor(y * PH * 2 / h));
           if ((b >= 0.7) !== wantNear) continue;
           const v = lit([d[i], d[i + 1], d[i + 2]], b * LIGHT);
           out.data[i] = v[0]; out.data[i + 1] = v[1]; out.data[i + 2] = v[2]; out.data[i + 3] = 255;
