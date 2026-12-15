@@ -178,10 +178,10 @@
   const navH = () => (CONFIG.nav && CONFIG.nav.on ? CONFIG.nav.height : 0);
   const panel = () => ({ x: 10, y: 30, w: W - 20, h: H - navH() - 30 - 8 });
   function navButtons() {
-    const h = navH(), y = H - h, bw = 96, gap = 12;
+    const h = navH(), bw = 84, gap = 10, y = H - h + 7, bh = h - 16, x0 = W / 2 - bw - gap / 2;   // centred on the panel
     return [
-      { id: 'shop', label: 'SHOP', x: W / 2 - bw * 1.5 - gap, y, w: bw, h, off: true },
-      { id: 'forge', label: 'FORGE', x: W / 2 - bw / 2, y, w: bw, h },
+      { id: 'shop', label: 'SHOP', x: x0, y, w: bw, h: bh, off: true },
+      { id: 'forge', label: 'FORGE', x: x0 + bw + gap, y, w: bw, h: bh },
     ];
   }
   function detailRect() { const p = panel(); return { x: p.x + 10, y: p.y + 42, w: p.w - 20, h: 150 }; }
@@ -208,6 +208,8 @@
     grey: ['#3e3e3e', '#7a7a7a', '#a9a9a9', '#c6c6c6'],
     gold: ['#6e4210', '#c98f1c', '#ffd23f', '#ffeb94'],
     red: ['#4e120c', '#a32018', '#e8322a', '#ff8070'],
+    navPanel: ['#1a0c05', '#3a2012', '#5a321c', '#80502e'],   // the bottom bar: dark wood
+    navSlot: ['#1a0c05', '#2e180c', '#472716', '#5e3822'],    // a nav button at rest (darker, sunk in the bar)
   };
   function step(x, y, w, h, c, col) {                  // a rectangle with cut (pixel-stepped) corners
     if (w <= 0 || h <= 0) return;
@@ -235,15 +237,14 @@
     if (!navH()) return;
     const h = navH();
     ctx.save();
-    ctx.fillStyle = '#2a160c'; ctx.fillRect(0, H - h, W, h);
-    ctx.fillStyle = '#6b3d1e'; ctx.fillRect(0, H - h, W, 3);
+    pxBox(4, H - h, W - 8, h - 2, 'navPanel');                   // one panel across the bottom, the buttons sit on it
     for (const b of navButtons()) {
-      const on = page === b.id, lift = b.id === 'forge' ? 8 : 0;
-      ctx.globalAlpha = b.off ? 0.45 : 1;
-      pxBox(b.x + 4, b.y + 6 - lift, b.w - 8, b.h - 10 + lift, b.off ? 'grey' : on ? 'gold' : 'card');
+      const on = page === b.id;
+      pxBox(b.x, b.y, b.w, b.h, b.off ? 'navSlot' : on ? 'gold' : 'navSlot');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
-      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 6 - lift + is / 2 + 2, is); ctx.filter = 'none'; }
-      text(b.label, b.x + b.w / 2, b.y + b.h - 14, CONFIG.nav.labelSize, INK, 'center', 700);
+      ctx.globalAlpha = b.off ? 0.4 : 1;
+      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 4 + is / 2, is); ctx.filter = 'none'; }
+      text(b.label, b.x + b.w / 2, b.y + b.h - 11, CONFIG.nav.labelSize, on ? INK : '#f8e5c5', 'center', 700);
       ctx.globalAlpha = 1;
     }
     if (shopNote > 0) { const b = navButtons()[0]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; pixelText('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold, CONFIG.textOutline, 1); }
