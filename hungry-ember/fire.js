@@ -22,7 +22,7 @@
     pixelScale: 6,                         // canvas units per fire pixel (at resolution 1)
     resolution: 1,                         // pixel density: 2 = twice as many (smaller) pixels, same size on screen
     faceStyle: 'smooth',                   // 'smooth' = curves at full screen resolution, 'pixel' = pixel face (faceRes)
-    facePixel: 1,                          // smooth face: size of one of its pixels in game units (0 = no pixels, pure curves)
+    facePixel: 2,                          // smooth face: size of one of its pixels in game units (0 = no pixels, pure curves)
     smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0',
     faceRes: 3,                            // the face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire
     fps: 20,                               // fire updates per second

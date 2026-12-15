@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 129;
+const BUILD = 130;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -27,7 +27,7 @@ const CONFIG = {
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
     rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
-    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceStyle: 'smooth', facePixel: 1, smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0', faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
+    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceStyle: 'smooth', facePixel: 2, smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0', faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
