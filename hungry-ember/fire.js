@@ -335,17 +335,20 @@
             paint(x, y, c);
           }
       }
-      if (cfg.teethColor && opened && ry >= 2 * faceK) {      // two triangular fangs hanging from the top edge
+      if (cfg.teethColor && opened && ry >= 2 * faceK) {      // two round-tipped triangular fangs hanging from the top edge
         const col = hexToABGR(cfg.teethColor), k = cfg.teethSize, shadeC = cfg.teethShade ? hexToABGR(cfg.teethShade) : col;
-        const sp = strokePx(), tw = Math.max(2, Math.round(rx * 0.42 * k)), th = Math.max(2, Math.round(ry * 0.7 * k)) + sp, r = tw / 2;   // the top part hides under the stroke
+        const sp = strokePx(), tw = Math.max(2, Math.round(rx * 0.5 * k)), th = Math.max(2, Math.round(ry * 0.5 * k)) + sp, r = tw / 2, rt = Math.max(1, r * 0.5);   // the top part hides under the stroke
         for (const sd of [-1, 1]) {
           const cx = mx + sd * rx * 0.38;                  // tooth centre (x)
           const col0 = Math.max(0, Math.min(W - 1, Math.round(cx)));
           let top = Math.floor(my - ry);                  // first hole row in that column
           while (top < my && px[Math.max(0, top) * W + col0] !== holeFill) top++;
           for (let y = 0; y < th; y++) {
-            const v = Math.max(0, (y + 0.5 - sp) / (th - sp));   // 0 at the visible base, 1 at the tip
-            const hw = Math.max(0.5, r * Math.pow(1 - v, 0.8));  // slightly bulging sides, a sharp tip
+            // A triangle with a round tip (a circle of radius rt at the bottom), so it reads cute, not sharp.
+            const yc = y + 0.5, tipY = th - rt;
+            const hw = yc <= tipY ? rt + (r - rt) * Math.min(1, (tipY - yc) / Math.max(1, tipY - sp))
+                                  : Math.sqrt(Math.max(0, rt * rt - (yc - tipY) ** 2));
+            if (hw <= 0) continue;
             for (let x = Math.floor(cx - hw); x <= Math.ceil(cx + hw); x++) {
               const d = x + 0.5 - cx;
               if (Math.abs(d) <= hw) paint(x, top + y, d * sd > hw * 0.25 ? shadeC : col);   // outer side in shade

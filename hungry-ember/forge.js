@@ -369,6 +369,7 @@
     ingotImage: (m) => ingotImg(m, 'big'),
     smallIngot: (m) => ingotImg(m, 'small'),
     drawPanel: (x, y, w, h) => pxBox(x, y, w, h, 'panel'),
+    drawBox: (x, y, w, h, theme = 'card') => pxBox(x, y, w, h, theme),
     drawCloseBtn: (x, y) => drawCloseBtn({ x, y, w: 34, h: 34 }),
     give(n) { for (const m of METALS) ingots[m] += n; saveProgress(); },
     save: () => ({ ingots, knives: forged }),

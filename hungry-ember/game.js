@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 125;
+const BUILD = 126;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -63,7 +63,7 @@ const CONFIG = {
   vignette: 0.46,
   vignetteHole: 0.83,
   uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
-  menu: { x: 330, y: 31, rowGap: 32, textSize: 18, iconScale: 2.1, coinSize: 17, unitColor: '#ff6a5a' },   // top right: the menu card button; its popup lists every food, HP and coins
+  menu: { x: 330, y: 31, btnSize: 38, rowGap: 32, textSize: 18, iconScale: 2.1, coinSize: 17, unitColor: '#ff6a5a' },   // top right: the menu card button; its popup lists every food, HP and coins
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -249,8 +249,9 @@ const CONFIG_HELP = {
   'upgrades.autoAtt.base': 'Auto attack upgrade: price of the first level, in coins.',
   'upgrades.autoAtt.growth': 'Auto attack upgrade: price × this at each level.',
   'upgrades.autoAtt.mult': 'Auto attack upgrade: auto hit damage × this per level (1.1 = +10% each level, starting from idle.damage).',
-  'menu.x': 'Menu card button (top right): centre, from the left.',
-  'menu.y': 'Menu card button (top right): centre, from the top.',
+  'menu.x': 'Right column of buttons (sound on top, menu at the thermometer level): centre, from the left.',
+  'menu.y': 'Sound button (top right): centre, from the top. The menu button sits at the top of the Fury thermometer.',
+  'menu.btnSize': 'Size of the sound and menu buttons (their panel), in game units.',
   'menu.rowGap': 'Menu popup: height of one row (one food).',
   'menu.iconScale': 'Menu list: size of the food pictures.',
   'menu.coinSize': 'Menu list: size of the coin next to each value.',
@@ -763,6 +764,15 @@ function importSave() {
   if (Number.isFinite(d.stageEaten)) stageEaten = d.stageEaten;
   if (Number.isFinite(d.furyMeter)) furyMeter = Math.max(0, Math.min(99, d.furyMeter));
 })();
+// Sound on/off: the player's choice, kept apart from the progress save (Reset progress keeps it).
+const SOUND_KEY = 'hungry-ember.sound';
+function setSound(on) {
+  CONFIG.sound.on = on;
+  try { localStorage.setItem(SOUND_KEY, on ? '1' : '0'); } catch (e) {}
+  if (window.sfxUpdate) sfxUpdate();          // the fire loop goes quiet / comes back right away
+  if (on) sfx('button');
+}
+try { const v = localStorage.getItem(SOUND_KEY); if (v !== null) CONFIG.sound.on = v === '1'; } catch (e) {}
 setInterval(saveProgress, 2000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveProgress(); });
 window.addEventListener('pagehide', saveProgress);
@@ -1089,6 +1099,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (infoKey) { infoKey = null; sfx('button'); return; }                    // the info popup is open: any tap closes it
   if (window.Forge && Forge.tap(x, y)) return;                // bottom bar and the FORGE page
   { const r = menuRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { infoKey = 'menu'; sfx('button'); return; } }   // menu card
+  { const r = soundRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { setSound(!CONFIG.sound.on); return; } }   // sound on / off
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
@@ -1343,6 +1354,7 @@ function drawHud() {
   drawMilestones();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
   drawMenuBtn();
+  drawSoundBtn();
   const hf0 = { x: CONFIG.menu.x - 60, y: CONFIG.menu.y + 26 };
   // Pieces waiting in the mouth: dev info, only with the double-tap tools on.
   if (pile.length && document.body.classList.contains('tools-on')) { ctx.textAlign = 'left'; outlinedText(`in mouth: ${pile.length}`, hf0.x, hf0.y, 12, '#e2d8ff'); }
@@ -1426,9 +1438,49 @@ const MENU_ICON = [
   '..KKKKKKKK..',
 ];
 const MENU_COL = { K: '#3a2014', L: '#f8e5c5', S: '#d6b283', R: '#c8322a', d: '#8a5a3a' };
-const menuRect = () => ({ x: CONFIG.menu.x - 14, y: CONFIG.menu.y - 16, w: 28, h: 32 });   // tap area
+// Right column: the sound button at the top right, the menu button level with the top of the Fury thermometer.
+function menuBtnY() {
+  const fc = CONFIG.fury, s = CONFIG.menu.btnSize;
+  return H * fc.thermoY - fc.thermoHeight / 2 - fc.textSize * 1.4 + s / 2;   // its top lines up with FURY's top
+}
+const btnRect = (cy) => { const s = CONFIG.menu.btnSize; return { x: CONFIG.menu.x - s / 2, y: cy - s / 2, w: s, h: s }; };
+const menuRect = () => btnRect(menuBtnY());
+const soundRect = () => btnRect(CONFIG.menu.y);
+function drawBtnPanel(r) { if (window.Forge && Forge.drawBox) Forge.drawBox(r.x, r.y, r.w, r.h, 'card'); }
+// Speaker icon (12 x 11, drawn x2): K outline, G grey body, W sound waves.
+const SOUND_ICON = [
+  '.....K......',
+  '....KK...W..',
+  '...KGK....W.',
+  'KKKGGK..W..W',
+  'KGGGGK...W.W',
+  'KGGGGK...W.W',
+  'KGGGGK...W.W',
+  'KKKGGK..W..W',
+  '...KGK....W.',
+  '....KK...W..',
+  '.....K......',
+];
+const SOUND_COL = { K: '#3a2014', G: '#8a5a3a', W: '#3a2014' };
+function drawSoundBtn() {
+  const r = soundRect(); drawBtnPanel(r);
+  const px = snapPx(2), cx = CONFIG.menu.x, cy = CONFIG.menu.y;
+  const x0 = snapPos(cx - 6 * px), y0 = snapPos(cy - 5.5 * px);
+  SOUND_ICON.forEach((row, j) => [...row].forEach((ch, i) => { if (SOUND_COL[ch]) { ctx.fillStyle = SOUND_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
+  if (!CONFIG.sound.on) {                        // off: a red bar across the icon (pixel diagonal, dark edge)
+    for (let i = 0; i <= 11; i++) {
+      const x = x0 + i * px, y = y0 + Math.round(i * 10 / 11) * px;
+      ctx.fillStyle = '#3a0a06'; ctx.fillRect(x - px, y - px, px * 3, px * 3);
+    }
+    for (let i = 0; i <= 11; i++) {
+      const x = x0 + i * px, y = y0 + Math.round(i * 10 / 11) * px;
+      ctx.fillStyle = '#e8322a'; ctx.fillRect(x, y, px, px);
+    }
+  }
+}
 function drawMenuBtn() {
-  const px = snapPx(2), x0 = snapPos(CONFIG.menu.x - 6 * px), y0 = snapPos(CONFIG.menu.y - 7 * px);
+  drawBtnPanel(menuRect());
+  const px = snapPx(2), x0 = snapPos(CONFIG.menu.x - 6 * px), y0 = snapPos(menuBtnY() - 7 * px);
   MENU_ICON.forEach((row, j) => [...row].forEach((ch, i) => { if (MENU_COL[ch]) { ctx.fillStyle = MENU_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
 }
 // Popup panel and its X, drawn by code (same panel and X as the FORGE page).
