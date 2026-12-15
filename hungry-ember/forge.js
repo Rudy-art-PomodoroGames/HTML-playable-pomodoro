@@ -243,8 +243,8 @@
       pxBox(b.x, b.y, b.w, b.h, b.off ? 'navSlot' : on ? 'gold' : 'navSlot');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
       ctx.globalAlpha = b.off ? 0.4 : 1;
-      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 4 + is / 2, is); ctx.filter = 'none'; }
-      text(b.label, b.x + b.w / 2, b.y + b.h - 11, CONFIG.nav.labelSize, on ? INK : '#f8e5c5', 'center', 700);
+      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 3 + is / 2, is); ctx.filter = 'none'; }
+      text(b.label, b.x + b.w / 2, b.y + b.h - 9, CONFIG.nav.labelSize, on ? INK : '#f8e5c5', 'center', 700);
       ctx.globalAlpha = 1;
     }
     if (shopNote > 0) { const b = navButtons()[0]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; pixelText('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold, CONFIG.textOutline, 1); }
@@ -310,8 +310,9 @@
       const k = c.k, open = unlocked(k), known = forged[k.key];
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
-      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2, 48, color ? 1 : open ? 0.5 : 0.3);
-      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 4, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 12, 11, INK); }
+      // locked: a smaller knife higher up, so the LOCKED text below never touches it
+      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2 - (open ? 0 : 8), open ? 48 : 32, color ? 1 : open ? 0.5 : 0.3);
+      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 8, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 10, 10, INK); }
       else if (known) text('✓', c.x + 11, c.y + 12, 15, OK, 'center', 700);
 
     }

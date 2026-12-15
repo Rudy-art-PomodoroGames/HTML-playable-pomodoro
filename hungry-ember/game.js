@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 103;
+const BUILD = 105;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -114,7 +114,7 @@ const CONFIG = {
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  shop: { y: 0.905, width: 82, gap: 4, titleSize: 14, priceSize: 18, titleY: 0.125, iconY: 0.41, iconSize: 0.38, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
+  shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.37, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
     food: { title: 'FOOD RATE', hidden: true, base: 15, growth: 1.7, mult: 0.9, info: 'Food is thrown to the fire on its own. Each level makes it come {pct}% faster.' },      // time between food arrivals × mult
@@ -206,8 +206,9 @@ const CONFIG_HELP = {
   'food.maxShown': 'How many pieces are simulated and drawn in the pile. The count of pieces held can be higher.',
   chewDamage: 'Damage each tap on the screen does to the oldest piece in the mouth (before Attack upgrades). Food HP ÷ Chew Damage = taps per piece.',
   'idle.damage': 'Idle burn: HP the flame takes off the oldest piece in its mouth on its own, without tapping. 0 = off. Pieces finished this way do not fill the Fury bar.',
-  'shop.y': 'Height of the upgrade panels: 0 = top of the screen, 1 = bottom.',
-  'shop.width': 'Width of one upgrade panel, in game units (the screen is 360 wide). The height follows the panel art.',
+  'shop.bottomGap': 'Space between the upgrade panels and the bottom bar (or the screen bottom).',
+  'shop.height': 'Height of one upgrade panel. The panel art stretches in the middle only (its title bar and bottom keep their shape).',
+  'shop.width': 'Width of one upgrade panel, in game units (the screen is 360 wide).',
   'shop.gap': 'Space between two upgrade panels.',
   'shop.titleSize': 'Size of the title text at the top of each panel.',
   'shop.priceSize': 'Size of the price text in the green button.',
@@ -747,10 +748,10 @@ const ALL_UPGRADES = ['att', 'food', 'autoTime', 'autoAtt'];
 const shopKeys = () => ALL_UPGRADES.filter((k) => !CONFIG.upgrades[k].hidden);
 const panelImg = () => assetImg('upgrade-panel') || iconFallback('panel');
 function buttonPos() {
-  const s = CONFIG.shop, img = panelImg(), h = s.width * img.height / img.width;
+  const s = CONFIG.shop, h = s.height;
   const n = shopKeys().length;
   const navUp = window.Forge ? Forge.navH() : 0;             // the bottom bar pushes the panels up
-  return { x: W / 2, y: H - BASE_H * (1 - s.y) - navUp, w: s.width * n + s.gap * (n - 1), h };
+  return { x: W / 2, y: H - navUp - s.bottomGap - h / 2, w: s.width * n + s.gap * (n - 1), h };
 }
 function panelRect(i) {
   const s = CONFIG.shop, b = buttonPos();
@@ -1251,7 +1252,11 @@ function drawShop() {
     const pr = price(k);
     ctx.globalAlpha = count >= pr ? 1 : s.poorAlpha;
     ctx.imageSmoothingEnabled = img.width > r.w * 1.5;
-    ctx.drawImage(img, r.x, y, r.w, r.h);
+    // 3-slice: the panel art's top (title bar) and bottom keep their shape, only the middle stretches
+    const iw = img.width, ih = img.height, nh = r.w * ih / iw, t = 0.3, bt = 0.2;
+    ctx.drawImage(img, 0, 0, iw, ih * t, r.x, y, r.w, nh * t);
+    ctx.drawImage(img, 0, ih * t, iw, ih * (1 - t - bt), r.x, y + nh * t, r.w, r.h - nh * (t + bt));
+    ctx.drawImage(img, 0, ih * (1 - bt), iw, ih * bt, r.x, y + r.h - nh * bt, r.w, nh * bt);
     const cx = r.x + r.w / 2;
     pixelText(CONFIG.upgrades[k].title, cx, y + r.h * s.titleY, s.titleSize, '#ffffff', CONFIG.textOutline, 1);
     // icon
