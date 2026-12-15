@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 121;
+const BUILD = 122;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -1539,21 +1539,21 @@ function heatColor(h, i) {
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 const logoImg = new Image(); logoImg.src = `assets/logo.png?v=${BUILD}`;   // Hungry Forge: Idle Smith (Layer)
-const barCv = document.createElement('canvas'); barCv.width = 64; barCv.height = 14;
+const barCv = document.createElement('canvas'); barCv.width = 64; barCv.height = 9;
 function drawLoadBar(p, alpha) {
-  const g = barCv.getContext('2d'), BW = 64, BH = 14, L = 2, R = BW - 3, top = 2, bot = BH - 3;
+  const g = barCv.getContext('2d'), BW = 64, BH = 9, L = 2, R = BW - 3, top = 2, bot = BH - 3;
   const w = Math.round(p * (R - L - 1)), now = performance.now();
   g.clearRect(0, 0, BW, BH);
   g.fillStyle = '#1a0c05';
   g.fillRect(L + 1, top - 1, R - L - 1, 1); g.fillRect(L, bot + 1, R - L + 1, 1);
   g.fillRect(L - 1, top, 1, bot - top + 1); g.fillRect(R + 1, top, 1, bot - top + 1);
   g.fillStyle = '#2a2a32'; g.fillRect(L, top, R - L + 1, bot - top + 1);
-  g.fillStyle = '#3a3a44'; g.fillRect(L, top, R - L + 1, 2);
+  g.fillStyle = '#3a3a44'; g.fillRect(L, top, R - L + 1, 1);
   if (w > 0) {
     const h = 0.15 + 0.85 * p, fl = 0.04 * Math.sin(now / 60);
     g.fillStyle = heatColor(h, 1); g.fillRect(L, top, w, bot - top + 1);
-    g.fillStyle = heatColor(h + 0.1, 2); g.fillRect(L, top, w, 2);
-    g.fillStyle = heatColor(h - 0.1, 0); g.fillRect(L, bot - 1, w, 2);
+    g.fillStyle = heatColor(h + 0.1, 2); g.fillRect(L, top, w, 1);
+    g.fillStyle = heatColor(h - 0.1, 0); g.fillRect(L, bot, w, 1);
     g.fillStyle = heatColor(h + 0.25 + fl, 2); g.fillRect(L + w - 1, top, 1, bot - top + 1);
   }
   g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(L + 2, top, 3, 1);
