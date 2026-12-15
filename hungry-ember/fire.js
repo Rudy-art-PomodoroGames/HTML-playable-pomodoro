@@ -36,6 +36,9 @@
     colorSteps: 7,                         // how many colour bands the flame uses (the palette is resampled)
     rimColor: '#45dcff',                   // rim light just inside the outline, on one side
     holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
+    eyeShine: '#ffffff', shineSize: 0.35,  // white shine dot in each round eye ('' = none); size × eye width
+    teethColor: '#fff4dc', teethSize: 1,   // two fangs at the top of the open mouth ('' = none)
+    tongueColor: '#e8455a', tongueSize: 1, // tongue at the bottom of the mouth ('' = none)
     rimWidth: 22,                          // how thick the rim light is (0 = off)
     rimSide: 1,                            // 1 = rim light on the right, -1 = on the left
     happyWidth: 1.6,                       // caret width, compared to the normal eye width
@@ -294,6 +297,44 @@
       }
     }
 
+    // Face details, painted only over hole pixels (so they stay inside the eyes and mouth).
+    function paint(x, y, col) {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || x >= W || y < 0 || y >= H) return;
+      const i = y * W + x;
+      if (px[i] === holeFill) px[i] = col;
+    }
+    function eyeShine(ex, ey, rx, ry) {               // a small square of white, top left of the eye
+      if (!cfg.eyeShine || ry < 2) return;
+      const col = hexToABGR(cfg.eyeShine), n = Math.max(1, Math.round(rx * cfg.shineSize));
+      const x0 = Math.round(ex - rx * 0.5), y0 = Math.round(ey - ry * 0.55);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) paint(x0 + x, y0 + y, col);
+    }
+    function mouthDetails(mx, my, rx, ry, opened) {
+      if (cfg.tongueColor && ry >= 2) {               // tongue: a rounded blob at the bottom of the mouth
+        const col = hexToABGR(cfg.tongueColor), k = cfg.tongueSize;
+        const tx = mx, ty = my + ry * (opened ? 0.62 : 0.55), trx = rx * 0.55 * k, tr = ry * (opened ? 0.42 : 0.5) * k;
+        for (let y = Math.floor(ty - tr); y <= Math.ceil(ty + tr); y++)
+          for (let x = Math.floor(tx - trx); x <= Math.ceil(tx + trx); x++) {
+            const dx = (x + 0.5 - tx) / trx, dy = (y + 0.5 - ty) / tr;
+            if (dx * dx + dy * dy <= 1) paint(x, y, col);
+          }
+      }
+      if (cfg.teethColor && opened && ry >= 2) {      // two fangs hanging from the top edge
+        const col = hexToABGR(cfg.teethColor), k = cfg.teethSize;
+        const tw = Math.max(1, Math.round(rx * 0.22 * k)), th = Math.max(1, Math.round(ry * 0.4 * k));
+        for (const sd of [-1, 1]) {
+          const cx = Math.round(mx + sd * rx * 0.42 - tw / 2);
+          let top = Math.floor(my - ry);                 // first hole row in that column
+          while (top < my && !(px[Math.max(0, top) * W + Math.max(0, Math.min(W - 1, cx))] === holeFill)) top++;
+          for (let y = 0; y < th; y++) {
+            const w = y === th - 1 && tw >= 2 ? tw - 1 : tw, x0 = cx + (y === th - 1 && tw >= 2 && sd > 0 ? 1 : 0);
+            for (let x = 0; x < w; x++) paint(x0 + x, top + y, col);
+          }
+        }
+      }
+    }
+
     // Working colours from the base palette: resampled to `colorSteps` bands and hue-rotated.
     // Only redone when the hue, the steps or a colour changes (cheap: a few dozen colours).
     function recolor() {
@@ -502,6 +543,7 @@
         chevron(eyeR, ey, eyeRx * cfg.furyEyes, -1);
         const r = mRx * cfg.furyMouth * (1 + open * 0.3);
         hole(fx, my, r, Math.max(mRy, r), false, mouthRuns);
+        mouthDetails(fx, my, r, Math.max(mRy, r), true);
       } else if (swallowT > 0) {                                // swallowing: -_-
         bar(eyeL, ey, eyeRx * 1.15, thick);
         bar(eyeR, ey, eyeRx * 1.15, thick);
@@ -514,11 +556,16 @@
         } else {
           hole(eyeL, ey, eyeRx, eyeRy, false);
           hole(eyeR, ey, eyeRx, eyeRy, false);
+          eyeShine(eyeL, ey, eyeRx, eyeRy);
+          eyeShine(eyeR, ey, eyeRx, eyeRy);
         }
         if (smileT > 0 && open < 0.25) {                        // just swallowed: big :) smile
-          hole(fx, my, mRx * cfg.smileSize, Math.max(mRy, cfg.mouthH * R) * cfg.smileSize * 1.6, true, mouthRuns);
+          const sry = Math.max(mRy, cfg.mouthH * R) * cfg.smileSize * 1.6;
+          hole(fx, my, mRx * cfg.smileSize, sry, true, mouthRuns);
+          mouthDetails(fx, my, mRx * cfg.smileSize, sry, false);
         } else {
           hole(fx, my, mRx, mRy, open < 0.25, mouthRuns);       // closed = smile (lower half only)
+          mouthDetails(fx, my, mRx, mRy, open >= 0.25);
         }
       }
 

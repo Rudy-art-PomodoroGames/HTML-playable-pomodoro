@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 120;
+const BUILD = 121;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -27,6 +27,7 @@ const CONFIG = {
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
     rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
+    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, tongueColor: '#e8455a', tongueSize: 1,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
@@ -369,6 +370,12 @@ const CONFIG_HELP = {
   'sound.pitchJitter': 'Random pitch change on each play so repeats sound less robotic. 0.06 = up to 6% higher or lower.',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
+  'fire.eyeShine': 'Colour of the white shine dot in each round eye. Empty = no shine.',
+  'fire.shineSize': 'Size of the eye shine dot, compared to the eye width.',
+  'fire.teethColor': 'Colour of the two fangs at the top of the open mouth. Empty = no teeth.',
+  'fire.teethSize': 'Size of the fangs (1 = normal).',
+  'fire.tongueColor': 'Colour of the tongue at the bottom of the mouth. Empty = no tongue.',
+  'fire.tongueSize': 'Size of the tongue (1 = normal).',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
   'fire.rimSide': 'Which side the rim light is on: 1 = right, -1 = left.',
   sceneUp: 'How many game pixels the room and the fire are drawn higher, to leave a margin above the upgrade panels. Reload the page to apply.',
