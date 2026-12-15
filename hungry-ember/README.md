@@ -1,4 +1,4 @@
-# Hungry Ember
+# Hungry Forge: Idle Smith (was Hungry Ember)
 
 Playable tests for Hungry Ember (Notion: Product / Idea / Game Ideation Backlog).
 

@@ -1,11 +1,11 @@
-// Hungry Ember — chewing test.
+// Hungry Forge: Idle Smith (was Hungry Ember) — chewing test.
 // Food arrives on its own from the screen edges and piles up in the fire's mouth (seen
 // through the mouth, which works as a window). Each tap on the Chew button chomps and
 // damages the oldest piece; at 0 HP it's swallowed. Tapping as a piece reaches the mouth
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 119;
+const BUILD = 120;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -113,7 +113,7 @@ const CONFIG = {
     y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
-  intro: { on: true, minTime: 1.6, envTime: 1.1, uiDelay: 0.15, uiTime: 0.8, uiMove: 40, barY: 0.8, barScale: 3 },   // loading intro: the flame alone on black + heating-ingot bar, then the room, then the UI
+  intro: { on: true, minTime: 1.6, envTime: 1.1, uiDelay: 0.15, uiTime: 0.8, uiMove: 40, barY: 0.8, barScale: 3, logoWidth: 250, logoY: 0.04 },   // loading intro: the flame alone on black + heating-ingot bar, then the room, then the UI
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 1, anvil: 0.8, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
   shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.415, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3 },
@@ -353,6 +353,8 @@ const CONFIG_HELP = {
   'intro.uiTime': 'Seconds for the UI to slide and fade in.',
   'intro.uiMove': 'How far the UI slides in, in game units (top UI comes down, bottom UI comes up).',
   'intro.barY': 'Loading bar height on screen, 0 = top, 1 = bottom.',
+  'intro.logoWidth': 'Width of the game logo on the loading screen, in game units.',
+  'intro.logoY': 'Top of the logo on the loading screen, 0 = top of the screen, 1 = bottom.',
   'intro.barScale': 'Loading bar pixel size (the bar is 64 x 14 art pixels).',
   'sound.on': 'All sounds on or off. Sound starts at the first tap (phones block sound before a tap).',
   'sound.volume': 'Master volume for every sound, 0..1.',
@@ -732,7 +734,7 @@ function importSave() {
     const f = input.files && input.files[0]; if (!f) return;
     let d = null;
     try { d = JSON.parse(await f.text()); } catch (e) {}
-    if (!d || typeof d !== 'object' || !('count' in d)) { alert('This file is not a Hungry Ember save.'); return; }
+    if (!d || typeof d !== 'object' || !('count' in d)) { alert('This file is not a Hungry Forge save.'); return; }
     saveBlocked = true;                                            // don't overwrite it on the way out
     localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     location.reload();
@@ -1529,6 +1531,7 @@ function heatColor(h, i) {
   const ch = (sh) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
+const logoImg = new Image(); logoImg.src = `assets/logo.png?v=${BUILD}`;   // Hungry Forge: Idle Smith (Layer)
 const barCv = document.createElement('canvas'); barCv.width = 64; barCv.height = 14;
 function drawLoadBar(p, alpha) {
   const g = barCv.getContext('2d'), BW = 64, BH = 14, L = 2, R = BW - 3, top = 2, bot = BH - 3;
@@ -1601,7 +1604,14 @@ function frame() {
     ctx.globalAlpha = 1;
   }
   if (intro.env > 0) { ctx.globalAlpha = intro.env; room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp, SCENE_S); ctx.globalAlpha = 1; }   // dark soft edge on top, to focus on the fire
-  if (intro.bar > 0) drawLoadBar(introP, intro.bar);
+  if (intro.bar > 0) {
+    if (logoImg.complete && logoImg.naturalWidth) {            // the logo, fading out with the bar
+      const lw = CONFIG.intro.logoWidth, lh = lw * logoImg.naturalHeight / logoImg.naturalWidth;
+      ctx.save(); ctx.globalAlpha = intro.bar; ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(logoImg, W / 2 - lw / 2, H * CONFIG.intro.logoY, lw, lh); ctx.restore();
+    }
+    drawLoadBar(introP, intro.bar);
+  }
   if (intro.ui > 0) {
     // UI slides in: the bottom (panels, bar) comes up, the top (HUD) comes down, both fading in.
     uiAlpha = intro.ui;
