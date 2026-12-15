@@ -21,6 +21,8 @@
     width: 36, height: 48,                 // fire grid, in fire pixels
     pixelScale: 6,                         // canvas units per fire pixel (at resolution 1)
     resolution: 1,                         // pixel density: 2 = twice as many (smaller) pixels, same size on screen
+    faceStyle: 'smooth',                   // 'smooth' = curves at full screen resolution, 'pixel' = pixel face (faceRes)
+    smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0',
     faceRes: 3,                            // the face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire
     fps: 20,                               // fire updates per second
     bodyRadius: 0.34,                      // round body radius, as a share of the grid width
@@ -169,6 +171,7 @@
     let rimRGB = [0, 0, 0], popNow = '#ffffff', popEdgeNow = '#000000', colorSig = '';  // colours after hue / steps   // holeFill: packed hole colour (0 = see-through)   // eating heat (0..1) and the brightness the palette was last built at
     let openNow = 0, bitesLeft = 0, cycleT = 0, bites = 0, flare = 0, squash = 0, squashVel = 0, scroll = 0;
     let swallowT = 0, smileT = 0, puff = 0;          // swallow hold, smile time left, fullness (0 = normal)
+    let faceState = null, lastDraw = null;
     let arriveOpenAmt = 0, popS = 0, popV = 0, dropY = 0, dropV = 0;   // food-arrival reaction (springs)
     let boost = 1, shakeX = 0, shakeY = 0, minHeat = 0, furyFace = false;                   // Fury: drawn bigger, shaking, kept hot
     let mouthRuns = [], mouthBox = [0, 0, 0, 0];     // mouth hole pixels as [y, x0, x1] runs, and its centre/radii
@@ -647,6 +650,21 @@
       [px, W, H, res] = keep;
       fctx.putImageData(fimg, 0, 0);
 
+      // Smooth face (faceStyle 'smooth'): what to draw, in fire pixels; drawn with curves in draw().
+      {
+        const chomping = cfg.happyEyes && smileT <= 0 && (bitesLeft > 0 || chewsLeft > 0);
+        let eyes, mouth, mrx = mRx, mry = mRy;
+        if (furyFace) { eyes = 'fury'; mouth = 'oval'; mrx = mRx * cfg.furyMouth * (1 + open * 0.3); mry = Math.max(mRy, mrx); }
+        else if (swallowT > 0) { eyes = 'closed'; mouth = 'bean'; }
+        else {
+          eyes = chomping ? 'happy' : blink < 1 ? 'closed' : open >= 0.25 ? 'raised' : 'round';
+          if (open >= 0.25) mouth = 'oval';
+          else if (smileT > 0) mouth = 'bigsmile';
+          else mouth = chomping ? 'grin' : 'smile';
+        }
+        faceState = { eyes, mouth, eyeL, eyeR, ey, hy: ey + cfg.happyY * R, erx: eyeRx, ery: cfg.eyeH * R, fx, my, mrx, mry, R, open };
+      }
+
       lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
       mouthBox = [fx, my, mRx, mRy];
 
@@ -776,6 +794,120 @@
       }
     }
 
+    // ---- Smooth face: curves at full screen resolution, rounded everywhere ----
+    // Shapes in fire pixels (X, Y), placed on screen with the draw() origin and scale.
+    function mouthShape(c, f, k, inset) {        // adds the mouth outline to the path; inset shrinks it (food window)
+      const P = (x, y) => [f.ox + x * f.s, f.oy + y * f.s];
+      const cx = f.fx, cy = f.my, rx = Math.max(0.5, f.rx - inset), ry = Math.max(0.5, f.ry - inset);
+      if (k === 'oval') { const [x, y] = P(cx, cy); c.ellipse(x, y, rx * f.s, ry * f.s, 0, 0, Math.PI * 2); return; }
+      if (k === 'bean') {                           // closed mouth full of food: a bean with a dip on top
+        const [a, b] = P(cx - rx, cy), [d1, d2] = P(cx, cy - ry * 0.15), [e, g] = P(cx + rx, cy);
+        c.moveTo(a, b);
+        c.bezierCurveTo(...P(cx - rx, cy - ry * 1.1), ...P(cx - rx * 0.15, cy - ry * 1.0), d1, d2);
+        c.bezierCurveTo(...P(cx + rx * 0.15, cy - ry * 1.0), ...P(cx + rx, cy - ry * 1.1), e, g);
+        c.bezierCurveTo(...P(cx + rx, cy + ry * 1.5), ...P(cx - rx, cy + ry * 1.5), a, b);
+        return;
+      }
+      // smile / bigsmile / grin: a D shape, top edge slightly curved, round bottom
+      const dip = k === 'grin' ? 0.25 : 0.12, bot = k === 'grin' ? 1.25 : 1.35;
+      c.moveTo(...P(cx - rx, cy - ry * 0.1));
+      c.quadraticCurveTo(...P(cx, cy + ry * dip), ...P(cx + rx, cy - ry * 0.1));
+      c.bezierCurveTo(...P(cx + rx, cy + ry * bot), ...P(cx - rx, cy + ry * bot), ...P(cx - rx, cy - ry * 0.1));
+    }
+    function mouthGeom(st, ox, oy, s) {
+      const R = st.R, k = st.mouth;
+      let rx = st.mrx, ry = st.mry, my = st.my;
+      if (k === 'smile') { rx = st.mrx * cfg.smoothSmileW; ry = cfg.mouthH * R * cfg.smoothSmileH; }
+      else if (k === 'bigsmile') { rx = st.mrx * cfg.smileSize * 1.05; ry = cfg.mouthH * R * cfg.smoothSmileH * 1.35; }
+      else if (k === 'grin') { rx = st.mrx * cfg.smileSize * 1.05; ry = cfg.mouthH * R * cfg.smoothSmileH * 1.3; }
+      else if (k === 'bean') { rx = st.mrx * 0.85; ry = cfg.mouthH * R * 1.3; my += ry * 0.2; }
+      else if (k === 'oval' && !furyFace) { rx = st.mrx * 0.82; }
+      return { ox, oy, s, fx: st.fx, my, rx, ry, k, lw: cfg.smoothLine * R };   // lw: outline width, fire px
+    }
+    function drawSmoothFace(c, ox, oy, s) {
+      const st = faceState; if (!st) return;
+      const R = st.R, ink = cfg.holeColor || '#2a0c04', lwE = cfg.smoothLine * R * 1.25 * s;
+      const P = (x, y) => [ox + x * s, oy + y * s];
+      c.save();
+      c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = ink; c.fillStyle = ink;
+      // Eyes
+      for (const [ex, dir] of [[st.eyeL, 1], [st.eyeR, -1]]) {
+        const rx = st.erx, ry = st.ery;
+        c.lineWidth = lwE;
+        c.beginPath();
+        if (st.eyes === 'round') {
+          c.ellipse(...P(ex, st.ey), rx * s, ry * s, 0, 0, Math.PI * 2); c.fill();
+          if (cfg.eyeShine) {
+            c.fillStyle = cfg.eyeShine; c.beginPath();
+            c.arc(...P(ex - rx * 0.32, st.ey - ry * 0.38), rx * cfg.shineSize * 0.75 * s, 0, Math.PI * 2); c.fill(); c.fillStyle = ink;
+          }
+          continue;
+        }
+        if (st.eyes === 'happy') {                   // ^ : a thick rounded caret
+          const w = rx * 1.05, h = rx * 0.75, y = st.hy;
+          c.moveTo(...P(ex - w, y + h * 0.5)); c.lineTo(...P(ex, y - h * 0.5)); c.lineTo(...P(ex + w, y + h * 0.5));
+        } else if (st.eyes === 'fury') {             // > <
+          const w = rx * 0.95 * cfg.furyEyes, h = rx * 0.85 * cfg.furyEyes, x0 = ex - dir * w * 0.5;
+          c.moveTo(...P(x0, st.ey - h)); c.lineTo(...P(x0 + dir * w, st.ey)); c.lineTo(...P(x0, st.ey + h));
+        } else if (st.eyes === 'closed') {           // a soft closed lid: a curve bowing down
+          const w = rx * 1.1;
+          c.moveTo(...P(ex - w, st.ey)); c.quadraticCurveTo(...P(ex, st.ey + ry * 0.75), ...P(ex + w, st.ey));
+        } else {                                     // raised: a curve bowing up (surprised, waiting for food)
+          const w = rx * 1.05;
+          c.moveTo(...P(ex - w, st.ey + ry * 0.25)); c.quadraticCurveTo(...P(ex, st.ey - ry * 0.85), ...P(ex + w, st.ey + ry * 0.25));
+        }
+        c.stroke();
+      }
+      // Mouth: dark fill, then teeth and tongue inside it, then the outline on top
+      const g = mouthGeom(st, ox, oy, s), lw = g.lw * s;
+      c.beginPath(); mouthShape(c, g, g.k, 0);
+      if (g.k === 'grin') {                          // closed grin: a row of teeth
+        c.fillStyle = cfg.smoothGrinTeeth; c.fill();
+        c.save(); c.clip();
+        c.strokeStyle = ink; c.lineWidth = lw * 0.6;
+        for (const t of [-0.33, 0.33]) { c.beginPath(); c.moveTo(...P(g.fx + g.rx * t, g.my - g.ry)); c.lineTo(...P(g.fx + g.rx * t * 0.85, g.my + g.ry * 1.2)); c.stroke(); }
+        c.restore();
+      } else {
+        c.fillStyle = ink; c.fill();
+        if (g.k !== 'bean') {
+          c.save(); c.beginPath(); mouthShape(c, g, g.k, 0); c.clip();
+          // tongue: a soft blob at the bottom with a highlight
+          if (cfg.tongueColor) {
+            const tw = g.rx * 0.62 * cfg.tongueSize, th = g.ry * (g.k === 'oval' ? 0.42 : 0.55) * cfg.tongueSize;
+            const ty = g.k === 'oval' ? g.my + g.ry * 0.62 : g.my + g.ry * 0.78;
+            c.fillStyle = cfg.tongueColor; c.beginPath(); c.ellipse(...P(g.fx, ty), tw * s, th * s, 0, 0, Math.PI * 2); c.fill();
+            if (cfg.tongueLight) { c.fillStyle = cfg.tongueLight; c.beginPath(); c.ellipse(...P(g.fx - tw * 0.45, ty - th * 0.3), tw * 0.2 * s, th * 0.25 * s, 0, 0, Math.PI * 2); c.fill(); }
+          }
+          // fangs: two soft drops hanging from the top edge
+          if (cfg.teethColor) {
+            const fw = cfg.smoothFangW * R * cfg.teethSize, fh = cfg.smoothFangH * R * cfg.teethSize;
+            const dip = g.k === 'grin' ? 0.25 : 0.12;
+            for (const sd of [-1, 1]) {
+              const u = g.k === 'oval' ? 0.42 : 0.5, cx = g.fx + sd * g.rx * u;
+              const edge = g.k === 'oval' ? g.my - g.ry * Math.sqrt(1 - u * u)          // the mouth's top edge above the fang
+                                          : g.my - g.ry * 0.1 + dip * g.ry * (1 - u * u);
+              const yTop = edge - g.lw;                                              // its root hides under the outline
+              c.beginPath();
+              c.moveTo(...P(cx - fw / 2, yTop));
+              c.bezierCurveTo(...P(cx - fw / 2, yTop + fh * 0.75), ...P(cx - fw * 0.18, yTop + fh), ...P(cx, yTop + fh));
+              c.bezierCurveTo(...P(cx + fw * 0.18, yTop + fh), ...P(cx + fw / 2, yTop + fh * 0.75), ...P(cx + fw / 2, yTop));
+              c.closePath();
+              c.fillStyle = cfg.teethColor; c.fill();
+              if (cfg.teethShade) {                  // shade on the outer side
+                c.save(); c.clip();
+                c.fillStyle = cfg.teethShade; c.beginPath();
+                c.ellipse(...P(cx + sd * fw * 0.62, yTop + fh * 0.35), fw * 0.42 * s, fh * 0.9 * s, 0, 0, Math.PI * 2); c.fill();
+                c.restore();
+              }
+            }
+          }
+          c.restore();
+        }
+      }
+      c.strokeStyle = ink; c.lineWidth = lw; c.beginPath(); mouthShape(c, g, g.k, 0); c.stroke();
+      c.restore();
+    }
+
     function draw(ctx, x, y) {
       const s = (cfg.pixelScale * boost) / res, w = W * s, h = H * s;   // smaller pixels at higher resolution, same size overall
       if (cfg.glow + heat * cfg.eatGlow > 0) {
@@ -790,7 +922,9 @@
       ctx.imageSmoothingEnabled = false;
       const ox = Math.round(x + shakeX - w / 2), oy = Math.round(y + shakeY + dropY - h);   // dropY: the arrival dip
       ctx.drawImage(off, ox, oy, w, h);
-      ctx.drawImage(foff, ox, oy, w, h);            // the face, at its finer resolution
+      if (cfg.faceStyle === 'smooth') drawSmoothFace(ctx, ox, oy, s);
+      else ctx.drawImage(foff, ox, oy, w, h);       // the pixel face, at its finer resolution
+      lastDraw = { ox, oy, s };
       ctx.imageSmoothingEnabled = smooth;
 
       // Bite particles, snapped to the fire's pixel grid so they match its pixels.
@@ -848,7 +982,14 @@
       get smiling() { return smileT > 0; },
       // The mouth hole, in fire pixels: rows [y, x0, x1], and [centreX, centreY, radiusX, radiusY].
       get mouthRuns() { return mouthRuns; },
-      get faceRes() { return faceK; },          // mouthRuns are in fire pixels / faceRes
+      get faceRes() { return faceK; },
+      // Smooth face: adds the inside of the mouth (food window) to ctx's path; false if there is none.
+      mouthClip(c) {
+        if (cfg.faceStyle !== 'smooth' || !faceState || !lastDraw) return false;
+        const k = faceState.mouth; if (k === 'grin') return false;
+        const g = mouthGeom(faceState, lastDraw.ox, lastDraw.oy, lastDraw.s);
+        mouthShape(c, g, k, g.lw * 0.5); return true;
+      },          // mouthRuns are in fire pixels / faceRes
       get mouthBox() { return mouthBox; },
       get pixels() { return W * H; },
       get renderMs() { return renderMs; },

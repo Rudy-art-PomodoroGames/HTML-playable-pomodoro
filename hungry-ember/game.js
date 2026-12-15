@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 127;
+const BUILD = 128;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -27,7 +27,7 @@ const CONFIG = {
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
     rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
-    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
+    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceStyle: 'smooth', smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0', faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
@@ -378,6 +378,13 @@ const CONFIG_HELP = {
   'fire.tongueColor': 'Colour of the tongue at the bottom of the mouth. Empty = no tongue.',
   'fire.tongueSize': 'Size of the tongue (1 = normal).',
   'fire.mouthStroke': 'Dark inner border of the mouth, in face pixels (faceRes). It hides the edges of the teeth, tongue and food, like the logo. 0 = none.',
+  'fire.faceStyle': 'smooth = the face is drawn with round curves at full screen resolution. pixel = the older pixel face.',
+  'fire.smoothLine': 'Smooth face: thickness of the dark lines (mouth outline; eyes are a bit thicker), compared to the flame size.',
+  'fire.smoothSmileW': 'Smooth face: width of the resting smile, compared to the mouth width.',
+  'fire.smoothSmileH': 'Smooth face: height of the resting smile.',
+  'fire.smoothFangW': 'Smooth face: width of each fang, compared to the flame size.',
+  'fire.smoothFangH': 'Smooth face: length of each fang, compared to the flame size.',
+  'fire.smoothGrinTeeth': 'Smooth face: colour of the teeth row in the chewing grin.',
   'fire.faceRes': 'The face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire, for rounder lines. 1 = same pixels as the fire.',
   'fire.teethShade': 'Fangs: colour of the shaded outer side.',
   'fire.teethMid': 'Fangs: the mid tone between the shade and the light colour.',
@@ -1264,12 +1271,15 @@ function drawRings() {
 // The pile, seen only through the mouth: clipped to the mouth's own pixels.
 function drawPile() {
   const runs = fire.mouthRuns;
-  if (!runs.length || !pile.length) return;
+  if (!pile.length) return;
   const m = mouthScreen(), o = m.o;
   ctx.save();
   ctx.beginPath();
+  if (fire.mouthClip && fire.mouthClip(ctx)) { /* smooth face: its own mouth shape */ }
+  else { if (!runs.length) { ctx.restore(); return; }
   const fs = o.s / (fire.faceRes || 1);           // mouthRuns are in face-layer pixels
   for (const [y, x0, x1] of runs) ctx.rect(o.ox + x0 * fs, o.oy + y * fs, (x1 - x0 + 1) * fs, fs);
+  }
   ctx.clip();
   const n = Math.min(pile.length, CONFIG.food.maxShown);
   for (let i = n - 1; i >= 0; i--) {            // oldest drawn last, on top
