@@ -233,6 +233,11 @@
     ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.font = `${weight} ${size}px ${UI_FONT}`; ctx.fillStyle = fill; ctx.fillText(t, x, y);
   };
 
+  // The red X button (FORGE page and the info popups): 30 x 30, a white X.
+  function drawCloseBtn(c) {
+    pxBox(c.x + 2, c.y + 2, c.w - 4, c.h - 4, 'red');
+    text('X', c.x + c.w / 2, c.y + c.h / 2 - 2, 18, '#ffffff', 'center', 700);
+  }
   function drawNav() {
     if (!navH()) return;
     const h = navH();
@@ -243,8 +248,10 @@
       pxBox(b.x, b.y, b.w, b.h, b.off ? 'navSlot' : on ? 'gold' : 'navSlot');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
       ctx.globalAlpha = (b.off ? 0.4 : 1) * uiAlpha;
-      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 3 + is / 2, is); ctx.filter = 'none'; }
-      text(b.label, b.x + b.w / 2, b.y + b.h - 9, CONFIG.nav.labelSize, on ? INK : '#f8e5c5', 'center', 700);
+      // inside the fill (4 px border on top, 8 px border + depth at the bottom), 2 px clear margins
+      const ls = CONFIG.nav.labelSize, top = b.y + 6, bot = b.y + b.h - 10;
+      if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, top + is / 2, is); ctx.filter = 'none'; }
+      text(b.label, b.x + b.w / 2, bot - ls / 2, ls, on ? INK : '#f8e5c5', 'center', 700);
       ctx.globalAlpha = uiAlpha;
     }
     if (shopNote > 0) { const b = navButtons()[0]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; pixelText('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold, CONFIG.textOutline, 1); }
@@ -261,9 +268,7 @@
     pxBox(W / 2 - 90, p.y - 14, 180, 40, 'card');
     text('FORGE', W / 2, p.y + 5, 22, INK, 'center', 700);
     // close X
-    const c = closeRect();
-    pxBox(c.x + 2, c.y + 2, c.w - 4, c.h - 4, 'red');
-    text('X', c.x + c.w / 2, c.y + c.h / 2 - 2, 18, '#ffffff', 'center', 700);
+    drawCloseBtn(closeRect());
     drawDetail();
     drawGrid();
     const done = KNIVES.filter((k) => forged[k.key]).length;
@@ -363,6 +368,7 @@
     addIngot(m, n) { if (m in ingots) ingots[m] += n; },
     ingotImage: (m) => ingotImg(m, 'big'),
     smallIngot: (m) => ingotImg(m, 'small'),
+    drawCloseBtn: (x, y) => drawCloseBtn({ x, y, w: 34, h: 34 }),
     give(n) { for (const m of METALS) ingots[m] += n; saveProgress(); },
     save: () => ({ ingots, knives: forged }),
     reset() { for (const m of METALS) ingots[m] = 0; for (const k in forged) delete forged[k]; page = null; },

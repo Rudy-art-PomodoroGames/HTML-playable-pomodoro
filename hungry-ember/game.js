@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 117;
+const BUILD = 118;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -126,7 +126,7 @@ const CONFIG = {
   showStats: true,
   sceneUp: 56,
   ingot: { size: 60, perObject: 1, furyMult: 2, speed: 280, spread: 0.9, life: 1.4 },
-  nav: { on: true, height: 72, iconSize: 36, labelSize: 12 },
+  nav: { on: true, height: 82, iconSize: 36, labelSize: 12 },
   cheat: { size: 50, doubleTapTime: 0.4 },
 };
 
@@ -625,7 +625,7 @@ const ASSETS = [
   { key: 'fury-thermo', label: 'Fury thermometer (empty: the dark inside is found by the game and filled from the bulb up)', size: 'tall, any scale', draw: (c, w, h) => fitDraw(iconFallback('thermo'))(c, w, h) },
   { key: 'milestone-bar', label: 'Milestone progress bar (empty: the dark inside is found by the game and filled left to right)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('bar'))(c, w, h) },
   { key: 'milestone-badge', label: 'Milestone badge: round frame, the food is drawn inside', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('badge'))(c, w, h) },
-  { key: 'info-popup', label: 'Upgrade info popup: empty panel with the close X on the top right', size: 'about 4:3, any scale', draw: (c, w, h) => fitDraw(iconFallback('popup'))(c, w, h) },
+  { key: 'info-popup', label: 'Upgrade info popup: empty panel (the game adds the close X)', size: 'about 4:3, any scale', draw: (c, w, h) => fitDraw(iconFallback('popup'))(c, w, h) },
   { key: 'icon-sword', label: 'Upgrade icon: sword (Attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('sword'))(c, w, h) },
   { key: 'icon-flame', label: 'Upgrade icon: flame (Auto speed, Auto attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('flame'))(c, w, h) },
   { key: 'icon-timer', label: 'Upgrade badge: timer, put on the top right of the food (Food rate) and flame (Auto speed) icons', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('timer'))(c, w, h) },
@@ -1432,6 +1432,7 @@ function drawMenu() {
   ctx.drawImage(img, 0, 0, iw, ih * t, x, y, w, nat * t);                                         // top
   ctx.drawImage(img, 0, ih * t, iw, ih * (1 - t - bt), x, y + nat * t, w, h - nat * (t + bt));    // middle, stretched
   ctx.drawImage(img, 0, ih * (1 - bt), iw, ih * bt, x, y + h - nat * bt, w, nat * bt);            // bottom
+  if (window.Forge) Forge.drawCloseBtn(x + w * 389 / 400 - 30, y + nat * 11 / 289 - 6);
   const cx = x + w * 0.475, bx = x + w * 0.08, bw = w * 0.82;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   pixelText('MENU', cx, y + nat * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
@@ -1477,6 +1478,7 @@ function drawInfo() {
   const w = c.width, h = w * img.height / img.width, x = W / 2 - w / 2, y = H * 0.42 - h / 2;
   ctx.imageSmoothingEnabled = img.width > w * 1.5;
   ctx.drawImage(img, x, y, w, h);
+  if (window.Forge) Forge.drawCloseBtn(x + w * 389 / 400 - 30, y + h * 11 / 289 - 6);   // same X as the FORGE page
   // the panel body is the left ~95% of the art (the X sits on the top right corner)
   const bx = x + w * 0.06, bw = w * 0.82, cx = x + w * 0.475;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
