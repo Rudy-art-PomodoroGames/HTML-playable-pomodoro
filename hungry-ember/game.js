@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 107;
+const BUILD = 108;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -114,6 +114,7 @@ const CONFIG = {
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
+  sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 0.6, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
   shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.37, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3, poorAlpha: 0.55 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
@@ -343,6 +344,16 @@ const CONFIG_HELP = {
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
+  'sound.on': 'All sounds on or off. Sound starts at the first tap (phones block sound before a tap).',
+  'sound.volume': 'Master volume for every sound, 0..1.',
+  'sound.fire': 'Volume of the cozy fire loop playing all the time.',
+  'sound.chew': 'Volume of the chomp on every tap.',
+  'sound.glurp': 'Volume of the gulp when a piece is swallowed (also the end-of-Fury burp).',
+  'sound.coin': 'Volume of the coin popping out of the mouth.',
+  'sound.bounce': 'Volume of a coin hitting the floor (softer on small bounces).',
+  'sound.fury': 'Volume of the fire whoosh when Fury starts.',
+  'sound.button': 'Volume of the click on buttons (upgrades, nav, forge, menu).',
+  'sound.pitchJitter': 'Random pitch change on each play so repeats sound less robotic. 0.06 = up to 6% higher or lower.',
   'fire.rimColor': 'Colour of the rim light just inside the fire\'s outline, on one side (cyan in the neon look).',
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
@@ -849,6 +860,7 @@ function spawnCoin(m, v, kind) {
   while (coins.length >= Math.max(1, c.max)) coinPuff(coins.shift());
   const ang = -Math.PI / 2 + (Math.random() * 2 - 1) * c.spread, sp = c.speed * rand(0.8, 1.15);
   coins.push({ v, x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, a: Math.random() * 6, age: 0, rest: false });
+  sfx('coin');
   if (kind) spawnIngot(m, kind, ang);
 }
 // The object's metal comes out as an ingot (more in Fury), thrown to the other side from the coin.
@@ -909,6 +921,7 @@ function updateCoins(dt) {
     if (k.x < r) { k.x = r; k.vx = Math.abs(k.vx) * c.bounce; }
     if (k.x > W - r) { k.x = W - r; k.vx = -Math.abs(k.vx) * c.bounce; }
     if (k.y > floor) {
+      if (k.vy > 150) sfx('bounce', Math.min(1, k.vy / 700));
       k.y = floor; k.vy = -Math.abs(k.vy) * c.bounce; k.vx *= c.friction;
       if (Math.abs(k.vy) < 40) { k.vy = 0; if (Math.abs(k.vx) < 8) { k.rest = true; k.a = Math.round(k.a / Math.PI) * Math.PI; } }
     }
@@ -963,6 +976,7 @@ function startFury() {
   furyOn = true; furyMeter = 100; furyT = furyDuration(); furyEaten = 0;
   nextArrival = 0;
   popup('FURY!', W / 2, H * 0.3, true);
+  sfx('fury');
 }
 
 // End of Fury: a big burp pays the bonus, the bar resets, normal play resumes.
@@ -973,6 +987,7 @@ function endFury() {
   const m = mouthScreen();
   popups.length = 0;                                            // clear the mashing popups for the burp
   fire.burp(CONFIG.fury.burpOpen, CONFIG.fury.burpScale);
+  sfx('glurp', 1.2);
   rings.push({ age: 0 });
   popup('BURP!', m.x, m.y - 90, true);
   if (bonus > 0) popup(`+${Math.round(bonus)}`, m.x, m.y - 60);
@@ -985,6 +1000,7 @@ function swallowPiece(m, label, kind) {
   if (label) popup(label, m.x, m.y - 70, true);
   spawnCoin(m, v, kind);
   fire.swallow();
+  sfx('glurp');
   if (CONFIG.haptics.onSwallow && canVibrate) haptic(CONFIG.haptics.swallowMs);
 }
 
@@ -992,6 +1008,7 @@ function swallowPiece(m, label, kind) {
 function chewTap() {
   const m = mouthScreen();
   fire.chomp();
+  sfx('chew');
   if (furyOn) { furyTap(m); return; }
   // Shake the pile.
   for (const p of pile) {
@@ -1048,15 +1065,15 @@ canvas.addEventListener('pointerdown', (e) => {
     else lastCheatTap = now;
     return;
   }
-  if (infoKey) { infoKey = null; return; }                    // the info popup is open: any tap closes it
+  if (infoKey) { infoKey = null; sfx('button'); return; }                    // the info popup is open: any tap closes it
   if (window.Forge && Forge.tap(x, y)) return;                // bottom bar and the FORGE page
-  { const r = menuRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { infoKey = 'menu'; return; } }   // menu card
+  { const r = menuRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { infoKey = 'menu'; sfx('button'); return; } }   // menu card
   // Upgrade panels at the bottom: the title opens the info popup, the rest buys; a tap anywhere else chews.
   for (let i = 0; i < shopKeys().length; i++) {
     const p = panelRect(i);
-    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h * CONFIG.shop.titleTap) { infoKey = shopKeys()[i]; return; }
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h * CONFIG.shop.titleTap) { infoKey = shopKeys()[i]; sfx('button'); return; }
     if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
-      if (buy(i) && CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs);
+      if (buy(i)) { sfx('button'); if (CONFIG.haptics.onTap && canVibrate) haptic(CONFIG.haptics.tapMs); }
       return;
     }
   }

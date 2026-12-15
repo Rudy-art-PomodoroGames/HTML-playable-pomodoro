@@ -323,6 +323,7 @@
   function tap(x, y) {
     if (navH() && y >= H - navH()) {
       for (const b of navButtons()) if (inside(b, x, y)) {
+        sfx('button');
         if (b.off) { shopNote = 1.2; return true; }
         page = page === b.id ? null : b.id;
         if (page) sel = Math.max(0, page === 'forge' ? KNIVES.findIndex((k) => unlocked(k) && !forged[k.key]) : KNIVES.findIndex((k) => forged[k.key]));
@@ -331,12 +332,12 @@
       return true;
     }
     if (!page) return false;
-    if (inside(closeRect(), x, y)) { page = null; return true; }
+    if (inside(closeRect(), x, y)) { page = null; sfx('button'); return true; }
     for (const c of gridCells()) {
       const color = page === 'forge' ? unlocked(c.k) : forged[c.k.key];
-      if (color && inside(infoRect(c), x, y)) { sel = c.i; infoKey = 'knife:' + c.i; return true; }
+      if (color && inside(infoRect(c), x, y)) { sel = c.i; infoKey = 'knife:' + c.i; sfx('button'); return true; }
     }
-    for (const c of gridCells()) if (inside(c, x, y)) { sel = c.i; return true; }
+    for (const c of gridCells()) if (inside(c, x, y)) { sel = c.i; sfx('button'); return true; }
     if (page === 'forge' && inside(forgeBtn(), x, y)) {
       const k = KNIVES[sel];
       if (canForge(k)) {
@@ -344,6 +345,7 @@
         count -= k.fee;
         forged[k.key] = true;
         flash = 0.6;
+        sfx('coin'); sfx('glurp');
         if (CONFIG.haptics.on && canVibrate) haptic(CONFIG.haptics.swallowMs);
         saveProgress();
       }

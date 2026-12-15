@@ -26,3 +26,6 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 - `knives/<key>.png`: the 12 knives (256×256, Layer), keys listed in `forge.js`.
 - Ingots: drawn by code in forge.js (makeIngot), one clean pixel shape recoloured per metal; big (pops out of the fire) and small (forge recipe).
 - `nav-shop.png` (32×32), `nav-forge.png` (23×20): the bottom bar icons, Layer pixel art snapped to its pixel grid (shop x1, anvil x1.5).
+- `sfx/*.mp3`: sounds made in Layer (ElevenLabs Sound Effects v3), mono mp3, about 90 KB in all.
+  chew (tap), glurp (swallow, burp), coin (coin pops out), bounce (coin hits the floor), fury (Fury starts),
+  button (UI taps), fire (10 s cozy fire loop). Played by `sound.js`; volumes in `CONFIG.sound`.
