@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 114;
+const BUILD = 115;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -115,7 +115,7 @@ const CONFIG = {
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   intro: { on: true, minTime: 1.6, envTime: 1.1, uiDelay: 0.15, uiTime: 0.8, uiMove: 40, barY: 0.8, barScale: 3 },   // loading intro: the flame alone on black + heating-ingot bar, then the room, then the UI
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
-  sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 0.6, anvil: 0.8, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
+  sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 1, anvil: 0.8, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
   shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.415, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
@@ -357,7 +357,7 @@ const CONFIG_HELP = {
   'sound.on': 'All sounds on or off. Sound starts at the first tap (phones block sound before a tap).',
   'sound.volume': 'Master volume for every sound, 0..1.',
   'sound.fire': 'Volume of the cozy fire loop playing all the time.',
-  'sound.chew': 'Volume of the chomp on every tap.',
+  'sound.chew': 'Volume of the fire breath puff on every tap.',
   'sound.glurp': 'Volume of the gulp when a piece is swallowed (also the end-of-Fury burp).',
   'sound.coin': 'Volume of the coin popping out of the mouth.',
   'sound.bounce': 'Volume of a coin hitting the floor (softer on small bounces).',
