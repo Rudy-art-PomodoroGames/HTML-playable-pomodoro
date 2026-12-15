@@ -109,9 +109,9 @@
   function fit(img, cx, cy, size, alpha = 1) {
     if (!img) return;
     const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-    // Small pixel art (the 32 x 32 knives) is drawn at a fixed scale step (x1.5, x2, x3), never in between.
+    // Small pixel art (the 32 x 32 knives) is drawn at a fixed scale step (x1.25, x1.5, x2, x3), never in between.
     // and each art pixel is rounded to whole device pixels (snapPx), so all pixels are exactly the same size.
-    const k = Math.max(w, h) <= 64 ? snapPx(Math.max(1, Math.floor(size * 2 / Math.max(w, h)) / 2)) : size / Math.max(w, h);
+    const k = Math.max(w, h) <= 64 ? snapPx(Math.max(1, Math.floor(size * 4 / Math.max(w, h)) / 4)) : size / Math.max(w, h);
     ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, snapPos(cx - w * k / 2), snapPos(cy - h * k / 2), w * k, h * k); ctx.restore();
   }
@@ -311,8 +311,8 @@
       pxBox(c.x, c.y, c.w, c.h, open ? 'card' : 'locked', c.i === sel);
       const im = knifeImg(k), color = page === 'forge' ? open : known;
       // locked: a smaller knife higher up, so the LOCKED text below never touches it
-      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2 - (open ? 0 : 8), open ? 48 : 32, color ? 1 : open ? 0.5 : 0.3);
-      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 8, 2); text('LOCKED', c.x + c.w / 2, c.y + c.h - 10, 10, INK); }
+      if (im) fit(color ? im : darkOf(im), c.x + c.w / 2, c.y + c.h / 2 - (open ? 0 : 6), open ? 48 : 40, color ? 1 : open ? 0.5 : 0.3);
+      if (!open) { drawLock(c.x + c.w / 2, c.y + c.h / 2 - 6, snapPx(1.5)); text('LOCKED', c.x + c.w / 2, c.y + c.h - 10, 10, INK); }
       else if (known) text('✓', c.x + 11, c.y + 12, 15, OK, 'center', 700);
 
     }
