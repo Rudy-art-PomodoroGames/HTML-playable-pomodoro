@@ -28,6 +28,6 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 - `nav-shop.png` (32×32), `nav-forge.png` (23×20): the bottom bar icons, Layer pixel art snapped to its pixel grid (shop x1, anvil x1.5).
 - `sfx/*.mp3`: sounds made in Layer (ElevenLabs Sound Effects v3), mono mp3, about 90 KB in all.
   chew (tap: a fire breath puff), glurp (swallow, burp), coin (coin pops out), bounce (coin hits the floor), fury (Fury starts),
-  button (UI taps), anvil (3 hammer hits when a knife is forged, built from one Layer hit), fire (10 s ASMR fire loop: soft crackle with an occasional crack). Played by `sound.js`; volumes in `CONFIG.sound`.
+  button (UI taps: a soft cute pop, Layer), anvil (3 hammer hits when a knife is forged, built from one Layer hit), fire (10 s ASMR fire loop: soft crackle with an occasional crack). Played by `sound.js`; volumes in `CONFIG.sound`.
 - `logo.png`: full "Hungry Forge: Idle Smith" logo with the flame mascot, made in Layer: for the store and ads (not used in the game).
 - `logo-text.png`: the same logo without the flame (Layer edit), shown on the loading screen above the live flame.
