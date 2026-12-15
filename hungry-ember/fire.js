@@ -38,6 +38,7 @@
     holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
     eyeShine: '#ffffff', shineSize: 0.35,  // white shine dot in each round eye ('' = none); size × eye width
     teethColor: '#fff4dc', teethSize: 1,   // two fangs at the top of the open mouth ('' = none)
+    mouthStroke: 1,                        // dark inner border of the mouth, in fire pixels: hides the teeth, tongue and food edges
     tongueColor: '#e8455a', tongueSize: 1, // tongue at the bottom of the mouth ('' = none)
     rimWidth: 22,                          // how thick the rim light is (0 = off)
     rimSide: 1,                            // 1 = rim light on the right, -1 = on the left
@@ -320,19 +321,58 @@
             if (dx * dx + dy * dy <= 1) paint(x, y, col);
           }
       }
-      if (cfg.teethColor && opened && ry >= 2) {      // two fangs hanging from the top edge
+      if (cfg.teethColor && opened && ry >= 2) {      // two round-tipped fangs hanging from the top edge
         const col = hexToABGR(cfg.teethColor), k = cfg.teethSize;
-        const tw = Math.max(1, Math.round(rx * 0.22 * k)), th = Math.max(1, Math.round(ry * 0.4 * k));
+        const tw = Math.max(2, Math.round(rx * 0.4 * k)), th = Math.max(2, Math.round(ry * 0.75 * k)), r = tw / 2;
         for (const sd of [-1, 1]) {
-          const cx = Math.round(mx + sd * rx * 0.42 - tw / 2);
-          let top = Math.floor(my - ry);                 // first hole row in that column
-          while (top < my && !(px[Math.max(0, top) * W + Math.max(0, Math.min(W - 1, cx))] === holeFill)) top++;
-          for (let y = 0; y < th; y++) {
-            const w = y === th - 1 && tw >= 2 ? tw - 1 : tw, x0 = cx + (y === th - 1 && tw >= 2 && sd > 0 ? 1 : 0);
-            for (let x = 0; x < w; x++) paint(x0 + x, top + y, col);
-          }
+          const cx = mx + sd * rx * 0.38;                  // tooth centre (x)
+          const col0 = Math.max(0, Math.min(W - 1, Math.round(cx)));
+          let top = Math.floor(my - ry);                  // first hole row in that column
+          while (top < my && px[Math.max(0, top) * W + col0] !== holeFill) top++;
+          for (let y = 0; y < th; y++)
+            for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+              const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - (th - r)) / r;
+              if (Math.abs(dx) <= 1 && (y + 0.5 <= th - r || dx * dx + dy * dy <= 1)) paint(x, top + y, col);
+            }
         }
       }
+    }
+    // Inner stroke: mouth pixels within `mouthStroke` of the edge go back to the hole colour, and the
+    // food window (mouthRuns) shrinks to the inside, so nothing touches the mouth's outline.
+    let mouthMask = null;
+    function mouthStroke(runs) {
+      const n = Math.round(cfg.mouthStroke * res);
+      if (n <= 0 || !runs.length) return runs;
+      if (!mouthMask || mouthMask.length !== W * H) mouthMask = new Uint8Array(W * H);
+      const m = mouthMask; m.fill(0);
+      let ya = H, yb = 0, xa = W, xb = 0;
+      for (const [y, a, b] of runs) { for (let x = a; x <= b; x++) m[y * W + x] = 1; ya = Math.min(ya, y); yb = Math.max(yb, y); xa = Math.min(xa, a); xb = Math.max(xb, b); }
+      const ring = [];
+      for (let step = 1; step <= n; step++) {            // erode one ring per step (8 neighbours)
+        ring.length = 0;
+        for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+          const i = y * W + x;
+          if (m[i] !== 1) continue;
+          let edge = x === 0 || y === 0 || x === W - 1 || y === H - 1;
+          for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const v = m[i + dy * W + dx];
+            if (v === 0 || v === 255) { edge = true; break; }
+          }
+          if (edge) ring.push(i);
+        }
+        for (const i of ring) m[i] = 255;                // set after the scan, so the ring is one pixel thick
+      }
+      const inner = [];
+      for (let y = ya; y <= yb; y++) {
+        let a = -1;
+        for (let x = xa; x <= xb + 1; x++) {
+          const v = x <= xb ? m[y * W + x] : 0;
+          if (v === 255) px[y * W + x] = holeFill;
+          if (v > 0 && v !== 255) { if (a < 0) a = x; }
+          else if (a >= 0) { inner.push([y, a, x - 1]); a = -1; }
+        }
+      }
+      return inner;
     }
 
     // Working colours from the base palette: resampled to `colorSteps` bands and hue-rotated.
@@ -568,6 +608,8 @@
           mouthDetails(fx, my, mRx, mRy, open >= 0.25);
         }
       }
+
+      if (swallowT <= 0 || furyFace) mouthRuns = mouthStroke(mouthRuns);
 
       lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
       mouthBox = [fx, my, mRx, mRy];
