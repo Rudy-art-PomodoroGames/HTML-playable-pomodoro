@@ -38,8 +38,9 @@
     rimColor: '#45dcff',                   // rim light just inside the outline, on one side
     holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
     eyeShine: '#ffffff', shineSize: 0.35,  // white shine dot in each round eye ('' = none); size × eye width
-    teethColor: '#fff4dc', teethSize: 1,   // two fangs at the top of the open mouth ('' = none)
-    teethShade: '#d9bf94',                 // shaded side of the fangs
+    teethColor: '#fff4dc', teethSize: 1,   // two fangs (light colour; size multiplier) at the top of the open mouth ('' = none)
+    teethShade: '#d9bf91', teethMid: '#ecd9b8', // fang shading: outer side, then a mid tone
+    teethW: 12, teethH: 11,                 // fang size in game units (the same in every mouth)
     tongueShade: '#b8304a', tongueLight: '#ff8a96', // tongue shadow (bottom and middle groove) and its highlight
     mouthStroke: 2,                        // dark inner border of the mouth, in face pixels (see faceRes): hides the teeth, tongue and food edges
     tongueColor: '#e8455a', tongueSize: 1, // tongue at the bottom of the mouth ('' = none)
@@ -335,24 +336,27 @@
             paint(x, y, c);
           }
       }
-      if (cfg.teethColor && opened && ry >= 2 * faceK) {      // two round-tipped triangular fangs hanging from the top edge
-        const col = hexToABGR(cfg.teethColor), k = cfg.teethSize, shadeC = cfg.teethShade ? hexToABGR(cfg.teethShade) : col;
-        const sp = strokePx(), tw = Math.max(2, Math.round(rx * 0.5 * k)), th = Math.max(2, Math.round(ry * 0.5 * k)) + sp, r = tw / 2, rt = Math.max(1, r * 0.5);   // the top part hides under the stroke
+      if (cfg.teethColor && opened && ry >= 2 * faceK) {      // two fangs: a wide V with a round tip, same size whatever the mouth
+        const light = hexToABGR(cfg.teethColor);
+        const mid = cfg.teethMid ? hexToABGR(cfg.teethMid) : light, dark = cfg.teethShade ? hexToABGR(cfg.teethShade) : mid;
+        const u = res / cfg.pixelScale * cfg.teethSize;           // face pixels per game unit
+        const sp = strokePx(), tw = Math.max(3, Math.round(cfg.teethW * u)), vis = Math.max(2, Math.round(cfg.teethH * u));
+        const th = vis + sp, r = tw / 2, rt = Math.max(1, r * 0.3);   // the top `sp` rows hide under the mouth's border
         for (const sd of [-1, 1]) {
-          const cx = mx + sd * rx * 0.38;                  // tooth centre (x)
-          const col0 = Math.max(0, Math.min(W - 1, Math.round(cx)));
-          let top = Math.floor(my - ry);                  // first hole row in that column
-          while (top < my && px[Math.max(0, top) * W + col0] !== holeFill) top++;
+          const cx = Math.round(mx + sd * Math.max(rx * 0.3, tw * 0.58)) + (tw % 2 ? 0.5 : 0);   // centre on the pixel grid
+          // The fang keeps its shape and hangs from the mouth's top at its centre; near the sides the
+          // curved top edge can hide a corner, like a lip.
+          const colour = (x, hw) => { const t = (hw - (x + 0.5 - cx) * sd) / (2 * hw); return t < 0.28 ? dark : t < 0.44 ? mid : light; };
+          const c0 = Math.max(0, Math.min(W - 1, Math.floor(cx)));
+          let base = Math.max(0, Math.floor(my - ry) - 1);
+          while (base < my && px[base * W + c0] !== holeFill) base++;
           for (let y = 0; y < th; y++) {
-            // A triangle with a round tip (a circle of radius rt at the bottom), so it reads cute, not sharp.
             const yc = y + 0.5, tipY = th - rt;
-            const hw = yc <= tipY ? rt + (r - rt) * Math.min(1, (tipY - yc) / Math.max(1, tipY - sp))
-                                  : Math.sqrt(Math.max(0, rt * rt - (yc - tipY) ** 2));
-            if (hw <= 0) continue;
-            for (let x = Math.floor(cx - hw); x <= Math.ceil(cx + hw); x++) {
-              const d = x + 0.5 - cx;
-              if (Math.abs(d) <= hw) paint(x, top + y, d * sd > hw * 0.25 ? shadeC : col);   // outer side in shade
-            }
+            const hw = yc <= tipY ? rt + (r - rt) * Math.pow(Math.min(1, (tipY - yc) / Math.max(1, tipY - sp)), 0.85)   // slightly bulging sides
+                                  : Math.sqrt(Math.max(0, rt * rt - (yc - tipY) ** 2));                               // round tip
+            if (hw <= 0.3) continue;
+            for (let x = Math.floor(cx - hw); x <= Math.ceil(cx + hw); x++)
+              if (Math.abs(x + 0.5 - cx) <= hw) paint(x, base + y, colour(x, hw));   // three steps: shade, mid tone, light
           }
         }
       }

@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 126;
+const BUILD = 127;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -27,7 +27,7 @@ const CONFIG = {
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
     rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
-    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceRes: 3, teethShade: '#d9bf94', tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
+    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
@@ -373,13 +373,16 @@ const CONFIG_HELP = {
   'fire.rimWidth': 'How thick the rim light is. 0 = no rim light.',
   'fire.eyeShine': 'Colour of the white shine dot in each round eye. Empty = no shine.',
   'fire.shineSize': 'Size of the eye shine dot, compared to the eye width.',
-  'fire.teethColor': 'Colour of the two fangs at the top of the open mouth. Empty = no teeth.',
-  'fire.teethSize': 'Size of the fangs (1 = normal).',
+  'fire.teethColor': 'Light colour of the two fangs at the top of the open mouth. Empty = no teeth.',
+  'fire.teethSize': 'Fangs: size multiplier on top of teethW / teethH (1 = normal).',
   'fire.tongueColor': 'Colour of the tongue at the bottom of the mouth. Empty = no tongue.',
   'fire.tongueSize': 'Size of the tongue (1 = normal).',
   'fire.mouthStroke': 'Dark inner border of the mouth, in face pixels (faceRes). It hides the edges of the teeth, tongue and food, like the logo. 0 = none.',
   'fire.faceRes': 'The face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire, for rounder lines. 1 = same pixels as the fire.',
-  'fire.teethShade': 'Colour of the shaded side of the fangs.',
+  'fire.teethShade': 'Fangs: colour of the shaded outer side.',
+  'fire.teethMid': 'Fangs: the mid tone between the shade and the light colour.',
+  'fire.teethW': 'Fangs: width, in game units (the same for every mouth).',
+  'fire.teethH': 'Fangs: visible height, in game units (the same for every mouth).',
   'fire.tongueShade': 'Colour of the tongue shadow (bottom and middle groove).',
   'fire.tongueLight': 'Colour of the small highlight on the tongue.',
   'fire.holeColor': 'Colour of the eye and mouth holes. The fire is never drawn there; this fills them so the face reads. Empty = see-through.',
