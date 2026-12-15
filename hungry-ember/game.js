@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 135;
+const BUILD = 136;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -109,6 +109,7 @@ const CONFIG = {
     liquidColor: '#e8322a',
     thermoX: 26, thermoY: 0.44, thermoHeight: 130, thermoWidth: 1, textSize: 13,   // the vertical thermometer on the left
   },
+  combo: { y: 130, size: 18 },        // "PERFECT COMBO: n" under the milestone bar, while Perfects follow each other
   milestones: {                       // top bar: the next foods. Eating `need[i]` foods unlocks the next one.
     need: [400, 600, 800, 1000, 1200, 1600, 2000],   // foods to eat to go 1→2 (tin can→copper pan), 2→3, … 7→8
     y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
@@ -331,6 +332,8 @@ const CONFIG_HELP = {
   'fury.thermoHeight': 'Fury thermometer: height, in game units (FURY is written vertically above it).',
   'fury.textSize': 'Fury thermometer: size of the letters of FURY.',
   'milestones.need': 'Foods to eat to reach each next food: the 1st number takes you from tin can to copper pan, the 2nd from copper pan to bronze bell, and so on (7 numbers).',
+  'combo.y': 'Perfect combo text: height on the screen, in game units from the top (under the milestone bar).',
+  'combo.size': 'Perfect combo text: size of the letters.',
   'milestones.y': 'Milestone bar: height on the screen, in game units from the top.',
   'milestones.width': 'Milestone bar: width (from the 1st to the 3rd badge centre).',
   'milestones.barHeight': 'Milestone bar: height of the bar.',
@@ -447,7 +450,7 @@ if (window.SettingsPanel) {
     restartLabel: 'Reset progress',
     buttons: [{ label: 'Export save', onClick: () => exportSave() }, { label: 'Import save', onClick: () => importSave() }],
     restartConfirm: 'Reset all progress (coins, upgrades, food, Fury, ingots, knives) to zero? Your settings are kept.',
-    onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; rings.length = 0; nextArrival = 0.5; if (window.Forge) Forge.reset(); },
+    onRestart: () => { clearSave(); stage = Math.max(1, Math.min(8, Math.round(CONFIG.stage))); stageEaten = 0; infoKey = null; for (const k in levels) levels[k] = 0; hits.length = 0; coins.length = 0; puffs.length = 0; furyMeter = 0; furyOn = false; furyT = 0; furyEaten = 0; count = 0; logs.length = 0; pile.length = 0; popups.length = 0; combo = 0; comboFade = 0; rings.length = 0; nextArrival = 0.5; if (window.Forge) Forge.reset(); },
   });
 }
 
@@ -725,6 +728,7 @@ let count = 0;
 let furyMeter = 0, furyOn = false, furyT = 0, furyEaten = 0, furyMix = 0;   // Fury bar (0..100), timer, eaten during Fury, look blend
 const logs = [];    // food flying in from the screen edges
 const pile = [];    // food in the mouth, oldest first: { x, y, vx, vy, rot, vr, hp, blink }
+let combo = 0, comboPop = 0, comboFade = 0;   // Perfects in a row (a piece landing without a Perfect breaks it)
 const popups = [];  // floating texts: "+1", "Perfect!"
 const rings = [];   // Perfect rings
 let press = 0;      // button press animation (1 = just pressed)
@@ -1064,6 +1068,7 @@ function chewTap() {
     const L = logs.splice(best, 1)[0];
     swallowPiece(m, 'Perfect!', L.kind);
     rings.push({ age: 0 });                                     // luminous ring popping around the flame
+    combo++; comboPop = 1; comboFade = 1;
   }
   // Normal chew on the oldest piece in the mouth.
   const p = pile[0];
@@ -1224,6 +1229,7 @@ function updateFeeding(dt) {
       // Arrived: into the mouth, on top of the pile. No queue outside: the mouth is never full.
       logs.splice(i, 1);
       fire.arrive();                                            // feedback: mouth opens, flame pops and dips
+      if (!furyOn) combo = 0;                                     // missed the Perfect: the combo ends
       pile.push({ x: rand(-8, 8), y: -m.ry * 0.7, vx: rand(-30, 30), vy: 60, rot: L.rot, vr: rand(-3, 3), kind: L.kind, hp: CONFIG.foods[L.kind].hp, blink: 0 });
       continue;
     }
@@ -1366,6 +1372,7 @@ function drawHud() {
   drawCoinFrame(ci, coinFrames(ci), 0, W / 2 - 22 - CONFIG.hudCoin / 2, 30, CONFIG.hudCoin);   // the first frame of the spin
   drawFuryBar();
   drawMilestones();
+  drawCombo();
   // Top right: the current food (it changes with upgrades later), its full HP, and the HP unit.
   drawMenuBtn();
   drawSoundBtn();
@@ -1402,6 +1409,22 @@ function drawFuryBar() {
   outlinedText('FURY', fc.thermoX, y - ls * 0.9, ls, fc.barColor);
   ctx.restore();
 }
+
+// "PERFECT COMBO: n" under the milestones: pops on each Perfect, fades out when the combo ends.
+function drawCombo() {
+  const dt = 1 / 60;
+  comboPop = Math.max(0, comboPop - dt * 5);
+  comboFade = combo > 0 ? 1 : Math.max(0, comboFade - dt * 2.5);
+  if (comboFade <= 0) return;
+  const c = CONFIG.combo, sz = c.size * (1 + 0.35 * comboPop * comboPop);
+  ctx.save();
+  ctx.globalAlpha = comboFade * uiAlpha;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  outlinedText(`PERFECT COMBO: ${combo > 0 ? combo : lastCombo}`, W / 2, c.y, sz, CONFIG.perfectRing.color);
+  ctx.restore();
+  if (combo > 0) lastCombo = combo;
+}
+let lastCombo = 0;
 
 // Milestones at the top: a bar with 3 round badges (the passed food, the next ones). It fills with the
 // foods eaten; reaching a badge switches the arriving food to it. Passed badges are greyed out.
