@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 136;
+const BUILD = 137;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -1068,7 +1068,7 @@ function chewTap() {
     const L = logs.splice(best, 1)[0];
     swallowPiece(m, 'Perfect!', L.kind);
     rings.push({ age: 0 });                                     // luminous ring popping around the flame
-    combo++; comboPop = 1; comboFade = 1;
+    combo++; if (combo >= 2) { comboPop = 1; comboFade = 1; }
   }
   // Normal chew on the oldest piece in the mouth.
   const p = pile[0];
@@ -1414,15 +1414,15 @@ function drawFuryBar() {
 function drawCombo() {
   const dt = 1 / 60;
   comboPop = Math.max(0, comboPop - dt * 5);
-  comboFade = combo > 0 ? 1 : Math.max(0, comboFade - dt * 2.5);
+  comboFade = combo >= 2 ? 1 : Math.max(0, comboFade - dt * 2.5);   // shown from 2 Perfects in a row
   if (comboFade <= 0) return;
   const c = CONFIG.combo, sz = c.size * (1 + 0.35 * comboPop * comboPop);
   ctx.save();
   ctx.globalAlpha = comboFade * uiAlpha;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  outlinedText(`PERFECT COMBO: ${combo > 0 ? combo : lastCombo}`, W / 2, c.y, sz, CONFIG.perfectRing.color);
+  outlinedText(`PERFECT COMBO: ${combo >= 2 ? combo : lastCombo}`, W / 2, c.y, sz, CONFIG.perfectRing.color);
   ctx.restore();
-  if (combo > 0) lastCombo = combo;
+  if (combo >= 2) lastCombo = combo;
 }
 let lastCombo = 0;
 
