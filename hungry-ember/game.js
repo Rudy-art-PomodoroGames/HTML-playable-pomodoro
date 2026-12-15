@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 111;
+const BUILD = 112;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -115,7 +115,7 @@ const CONFIG = {
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 0.6, anvil: 0.8, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
-  shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.37, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3 },
+  shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.415, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3 },
   upgrades: {                         // bought with coins in the 4 panels at the bottom; price = base × growth^level
     att: { title: 'ATTACK', base: 10, growth: 1.6, mult: 1.1, info: 'Every tap on the screen bites the food in the fire\'s mouth. Each level makes your bites {pct}% stronger.' },          // damage per tap × mult per level
     food: { title: 'FOOD RATE', hidden: true, base: 15, growth: 1.7, mult: 0.9, info: 'Food is thrown to the fire on its own. Each level makes it come {pct}% faster.' },      // time between food arrivals × mult
