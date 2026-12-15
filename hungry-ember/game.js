@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 118;
+const BUILD = 119;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -511,10 +511,6 @@ function iconFallback(k) {
     c.width = c.height = 32;
     g.fillStyle = '#aa7959'; g.beginPath(); g.arc(16, 16, 16, 0, 7); g.fill();
     g.fillStyle = '#f3e5c2'; g.beginPath(); g.arc(16, 16, 13, 0, 7); g.fill();
-  } else if (k === 'popup') {
-    c.width = 80; c.height = 60;
-    g.fillStyle = '#aa7959'; g.fillRect(0, 4, 74, 56); g.fillStyle = '#e8cfa6'; g.fillRect(2, 6, 70, 52);
-    g.fillStyle = '#aa7959'; g.fillRect(66, 0, 14, 14); g.fillStyle = '#e8cfa6'; g.fillRect(68, 2, 10, 10);
   } else if (k === 'button') {
     c.width = 64; c.height = 22;
     g.fillStyle = '#16481b'; g.fillRect(0, 0, 64, 22);
@@ -625,7 +621,6 @@ const ASSETS = [
   { key: 'fury-thermo', label: 'Fury thermometer (empty: the dark inside is found by the game and filled from the bulb up)', size: 'tall, any scale', draw: (c, w, h) => fitDraw(iconFallback('thermo'))(c, w, h) },
   { key: 'milestone-bar', label: 'Milestone progress bar (empty: the dark inside is found by the game and filled left to right)', size: 'wide, any scale', draw: (c, w, h) => fitDraw(iconFallback('bar'))(c, w, h) },
   { key: 'milestone-badge', label: 'Milestone badge: round frame, the food is drawn inside', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('badge'))(c, w, h) },
-  { key: 'info-popup', label: 'Upgrade info popup: empty panel (the game adds the close X)', size: 'about 4:3, any scale', draw: (c, w, h) => fitDraw(iconFallback('popup'))(c, w, h) },
   { key: 'icon-sword', label: 'Upgrade icon: sword (Attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('sword'))(c, w, h) },
   { key: 'icon-flame', label: 'Upgrade icon: flame (Auto speed, Auto attack)', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('flame'))(c, w, h) },
   { key: 'icon-timer', label: 'Upgrade badge: timer, put on the top right of the food (Food rate) and flame (Auto speed) icons', size: 'square, any scale', draw: (c, w, h) => fitDraw(iconFallback('timer'))(c, w, h) },
@@ -1421,22 +1416,25 @@ function drawMenuBtn() {
   const px = snapPx(2), x0 = snapPos(CONFIG.menu.x - 6 * px), y0 = snapPos(CONFIG.menu.y - 7 * px);
   MENU_ICON.forEach((row, j) => [...row].forEach((ch, i) => { if (MENU_COL[ch]) { ctx.fillStyle = MENU_COL[ch]; ctx.fillRect(x0 + i * px, y0 + j * px, px, px); } }));
 }
-// The menu popup: the info popup art, stretched in the middle only (its top and bottom keep their shape).
+// Popup panel and its X, drawn by code (same panel and X as the FORGE page).
+const POPUP_AR = 0.72;                          // popup height / width
+function drawPopupPanel(x, y, w, h) {
+  if (!window.Forge) return;
+  Forge.drawPanel(x, y, w, h);
+  Forge.drawCloseBtn(x + w - 30, y - 6);
+}
+// The menu popup: the list of every food, its HP and coins.
 function drawMenu() {
-  const c = CONFIG.info, mc = CONFIG.menu, img = assetImg('info-popup') || iconFallback('popup');
+  const c = CONFIG.info, mc = CONFIG.menu;
   ctx.save();
   ctx.fillStyle = `rgba(0,0,0,${c.dim})`; ctx.fillRect(0, 0, W, H);
-  const w = c.width, nat = w * img.height / img.width, rows = 8, h = Math.max(nat, nat * 0.38 + rows * mc.rowGap + 20);
-  const x = W / 2 - w / 2, y = H * 0.45 - h / 2, iw = img.width, ih = img.height, t = 0.4, bt = 0.25;
-  ctx.imageSmoothingEnabled = iw > w * 1.5;
-  ctx.drawImage(img, 0, 0, iw, ih * t, x, y, w, nat * t);                                         // top
-  ctx.drawImage(img, 0, ih * t, iw, ih * (1 - t - bt), x, y + nat * t, w, h - nat * (t + bt));    // middle, stretched
-  ctx.drawImage(img, 0, ih * (1 - bt), iw, ih * bt, x, y + h - nat * bt, w, nat * bt);            // bottom
-  if (window.Forge) Forge.drawCloseBtn(x + w * 389 / 400 - 30, y + nat * 11 / 289 - 6);
-  const cx = x + w * 0.475, bx = x + w * 0.08, bw = w * 0.82;
+  const w = c.width, nat = w * POPUP_AR, rows = 8, h = Math.max(nat, nat * 0.3 + rows * mc.rowGap + 16);
+  const x = W / 2 - w / 2, y = H * 0.45 - h / 2;
+  drawPopupPanel(x, y, w, h);
+  const cx = x + w / 2, bx = x + w * 0.08, bw = w * 0.84;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  pixelText('MENU', cx, y + nat * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
-  const n = Math.max(1, Math.min(8, Math.round(stage))), ci = assetImg('coin') || coinFallback, y0 = y + nat * 0.38;
+  pixelText('MENU', cx, y + nat * 0.15, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
+  const n = Math.max(1, Math.min(8, Math.round(stage))), ci = assetImg('coin') || coinFallback, y0 = y + nat * 0.3 + mc.rowGap / 2;
   for (let i = 0; i < rows; i++) {
     const kind = stageKey(i + 1), ry = y0 + i * mc.rowGap, known = i < n;
     const fpx = mc.iconScale * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
@@ -1469,18 +1467,15 @@ function wrapText(text, maxW) {
 function drawInfo() {
   if (!infoKey) return;
   if (infoKey === 'menu') { drawMenu(); return; }
-  const c = CONFIG.info, img = assetImg('info-popup') || iconFallback('popup');
+  const c = CONFIG.info;
   // An upgrade (tap a panel title) or a knife perk (tap the blue eye on a knife: infoKey 'knife:<i>').
   const kn = String(infoKey).startsWith('knife:') && window.Forge ? Forge.perkInfo(+infoKey.slice(6)) : null;
   const u = kn ? { title: kn.title, info: kn.text } : CONFIG.upgrades[infoKey];
   ctx.save();
   ctx.fillStyle = `rgba(0,0,0,${c.dim})`; ctx.fillRect(0, 0, W, H);
-  const w = c.width, h = w * img.height / img.width, x = W / 2 - w / 2, y = H * 0.42 - h / 2;
-  ctx.imageSmoothingEnabled = img.width > w * 1.5;
-  ctx.drawImage(img, x, y, w, h);
-  if (window.Forge) Forge.drawCloseBtn(x + w * 389 / 400 - 30, y + h * 11 / 289 - 6);   // same X as the FORGE page
-  // the panel body is the left ~95% of the art (the X sits on the top right corner)
-  const bx = x + w * 0.06, bw = w * 0.82, cx = x + w * 0.475;
+  const w = c.width, h = w * POPUP_AR, x = W / 2 - w / 2, y = H * 0.42 - h / 2;
+  drawPopupPanel(x, y, w, h);
+  const bx = x + w * 0.08, bw = w * 0.84, cx = x + w / 2;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let ts = c.titleSize; ctx.font = `400 ${ts}px ${gameFont()}`;
   while (ts > 14 && ctx.measureText(u.title).width > bw) { ts -= 2; ctx.font = `400 ${ts}px ${gameFont()}`; }   // long knife names

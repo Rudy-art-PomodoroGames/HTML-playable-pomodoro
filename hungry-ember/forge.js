@@ -368,6 +368,7 @@
     addIngot(m, n) { if (m in ingots) ingots[m] += n; },
     ingotImage: (m) => ingotImg(m, 'big'),
     smallIngot: (m) => ingotImg(m, 'small'),
+    drawPanel: (x, y, w, h) => pxBox(x, y, w, h, 'panel'),
     drawCloseBtn: (x, y) => drawCloseBtn({ x, y, w: 34, h: 34 }),
     give(n) { for (const m of METALS) ingots[m] += n; saveProgress(); },
     save: () => ({ ingots, knives: forged }),
