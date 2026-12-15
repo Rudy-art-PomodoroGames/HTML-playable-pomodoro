@@ -5,8 +5,6 @@
   <meta http-equiv="Cache-Control" content="no-cache">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Hungry Ember</title>
-  <link rel="preload" as="image" href="assets/splash-bg.webp?v=112">
-  <link rel="preload" as="image" href="assets/splash-logo.png?v=112">
   <style>
     :root { color-scheme: dark; }
     html, body { margin: 0; height: 100%; background: #0c0519; font-family: system-ui, sans-serif; color: #f3e6d8; }
@@ -25,34 +23,20 @@
     body:not(.tools-on) .sp-gear, body:not(.tools-on) .ap-btn, body:not(.tools-on) .cp-btn { display: none; }
     canvas { display: block; width: 100%; height: auto; touch-action: none;
       -webkit-user-select: none; user-select: none; }
-    /* Splash: Layer key art, logo, and the heating-ingot loading bar (splash.js). */
-    @font-face { font-family: 'Jersey10'; src: url('assets/Jersey10-Regular.ttf') format('truetype'); }
-    #splash { position: fixed; inset: 0; z-index: 50; background: #0c0519 url('assets/splash-bg.webp?v=112') center / cover no-repeat;
-      display: flex; flex-direction: column; align-items: center; touch-action: none; }
-    #splash .logo { width: min(84vw, 460px); margin-top: 7vh; filter: drop-shadow(0 0 14px rgba(255,120,30,0.55)); }
-    #splash .bar { position: absolute; bottom: 9vh; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    #splash canvas { width: min(64vw, 320px); height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 8px rgba(255,140,40,0.45)); }
-    #splash .txt { font: 22px 'Jersey10', monospace; letter-spacing: 1px; color: #ffe8c0;
-      text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000, -2px -2px #000, 2px -2px #000, -2px 2px #000; }
   </style>
 </head>
 <body>
-  <div id="splash">
-    <img class="logo" src="assets/splash-logo.png?v=112" alt="Hungry Ember">
-    <div class="bar"><canvas></canvas><div class="txt">HEATING THE FORGE...</div></div>
-  </div>
-  <script src="splash.js?v=112"></script>
   <div class="stage">
     <canvas id="game" width="360" height="560"></canvas>
   </div>
-  <script src="../shared/settings-panel.js?v=112"></script>
-  <script src="../shared/asset-panel.js?v=112"></script>
-  <script src="../shared/cheat-panel.js?v=112"></script>
-  <script src="sound.js?v=112"></script>
-  <script src="fire.js?v=112"></script>
-  <script src="foods.js?v=112"></script>
-  <script src="room.js?v=112"></script>
-  <script src="game.js?v=112"></script>
-  <script src="forge.js?v=112"></script>
+  <script src="../shared/settings-panel.js?v=113"></script>
+  <script src="../shared/asset-panel.js?v=113"></script>
+  <script src="../shared/cheat-panel.js?v=113"></script>
+  <script src="sound.js?v=113"></script>
+  <script src="fire.js?v=113"></script>
+  <script src="foods.js?v=113"></script>
+  <script src="room.js?v=113"></script>
+  <script src="game.js?v=113"></script>
+  <script src="forge.js?v=113"></script>
 </body>
 </html>

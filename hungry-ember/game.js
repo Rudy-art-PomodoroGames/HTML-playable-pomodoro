@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 112;
+const BUILD = 113;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -113,6 +113,7 @@ const CONFIG = {
     y: 82, width: 220, barHeight: 18, badge: 58, icon: 0.68, fillColor: '#ffd23f', greyAlpha: 1,
   },
   info: { width: 300, titleSize: 30, textSize: 17, lineGap: 4, dim: 0.55 },   // popup explaining an upgrade (tap a panel's title)
+  intro: { on: true, minTime: 1.6, envTime: 1.1, uiDelay: 0.15, uiTime: 0.8, uiMove: 40, barY: 0.8, barScale: 3 },   // loading intro: the flame alone on black + heating-ingot bar, then the room, then the UI
   haptics: { on: true, onTap: true, onSwallow: true, tapMs: 12, swallowMs: 30 },
   sound: { on: true, volume: 0.8, fire: 0.35, chew: 0.6, glurp: 0.8, coin: 0.5, bounce: 0.35, fury: 0.9, button: 0.6, anvil: 0.8, pitchJitter: 0.06 },   // sounds (Layer), volumes 0..1
   shop: { bottomGap: 6, width: 96, height: 128, gap: 6, titleSize: 14, priceSize: 18, titleY: 0.1, iconY: 0.415, iconSize: 0.36, badgeSize: 0.5, titleTap: 0.25, valueY: 0.645, valueSize: 11, nextSize: 14, nextColor: '#ffd84a', priceY: 0.84, buttonWidth: 0.86, pressDepth: 3 },
@@ -343,6 +344,14 @@ const CONFIG_HELP = {
   'haptics.onSwallow': 'Stronger tick when a piece is swallowed. Works on Android.',
   'haptics.tapMs': 'Length of the tap vibration on Android, in milliseconds (iPhone has one fixed tick).',
   'haptics.swallowMs': 'Length of the swallow vibration on Android, in milliseconds.',
+  'intro.on': 'Loading intro: the flame alone on a black screen with a heating-ingot loading bar, then the room fades in, then the UI slides in. No taps during it.',
+  'intro.minTime': 'Shortest time the loading screen stays, in seconds (it waits longer if the game is still loading).',
+  'intro.envTime': 'Seconds for the room to fade in after loading.',
+  'intro.uiDelay': 'Seconds between the room starting to fade in and the UI starting to appear.',
+  'intro.uiTime': 'Seconds for the UI to slide and fade in.',
+  'intro.uiMove': 'How far the UI slides in, in game units (top UI comes down, bottom UI comes up).',
+  'intro.barY': 'Loading bar height on screen, 0 = top, 1 = bottom.',
+  'intro.barScale': 'Loading bar pixel size (the bar is 64 x 14 art pixels).',
   'sound.on': 'All sounds on or off. Sound starts at the first tap (phones block sound before a tap).',
   'sound.volume': 'Master volume for every sound, 0..1.',
   'sound.fire': 'Volume of the cozy fire loop playing all the time.',
@@ -1065,6 +1074,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else lastCheatTap = now;
     return;
   }
+  if (!introState().done) return;                              // loading intro: no taps
   if (infoKey) { infoKey = null; sfx('button'); return; }                    // the info popup is open: any tap closes it
   if (window.Forge && Forge.tap(x, y)) return;                // bottom bar and the FORGE page
   { const r = menuRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { infoKey = 'menu'; sfx('button'); return; } }   // menu card
@@ -1327,11 +1337,11 @@ function drawHud() {
   ctx.textAlign = 'center';
   for (const p of popups) {
     const k = p.age / 0.9;
-    ctx.globalAlpha = 1 - k * k;
+    ctx.globalAlpha = (1 - k * k) * uiAlpha;
     const sz = (p.big ? 28 : 22) + (k < 0.15 ? (0.15 - k) * 60 : 0);
     outlinedText(p.text, p.x, p.y - k * 40, sz, p.big ? '#fff0a0' : '#ffcf3f');
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = uiAlpha;
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -1371,7 +1381,7 @@ function drawMilestones() {
   const badge = assetImg('milestone-badge') || iconFallback('badge');
   for (let i = 0; i < 3; i++) {
     const n = s0 + i, bx = x0 + (x2 - x0) * i / 2, passed = n <= stage, r = ms.badge;
-    ctx.globalAlpha = passed ? ms.greyAlpha : 1;
+    ctx.globalAlpha = (passed ? ms.greyAlpha : 1) * uiAlpha;
     ctx.imageSmoothingEnabled = badge.width > r * 1.5;
     ctx.drawImage(passed ? greyOf(badge) : badge, bx - r / 2, y - r / 2, r, r);
     const k = stageKey(n), fimg = foodImage(k), fw = fimg.width / FOOD_FRAMES;
@@ -1493,6 +1503,65 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
+// ---- Loading intro -------------------------------------------------------------
+// The flame alone on black with a pixel ingot heating up as the loading bar (grey > red > orange > yellow).
+// Once loaded: the room fades in (ease in-out), then the UI slides and fades in. No taps until it ends.
+let uiAlpha = 1;                              // UI opacity during the intro (drawing code multiplies by it)
+let pageLoaded = document.readyState === 'complete', introT = 0, introP = 0, introDoneAt = -1;
+addEventListener('load', () => { pageLoaded = true; });
+const easeIO3 = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeIO5 = (x) => (x < 0.5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2);
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+function introState() {                      // env, ui: 0..1 eased; done when everything is in
+  const c = CONFIG.intro;
+  if (!c.on) return { load: false, env: 1, ui: 1, uiMove: 0, done: true, bar: 0 };
+  const t = introDoneAt < 0 ? 0 : introT - introDoneAt;
+  const env = clamp01(t / Math.max(0.01, c.envTime)), u = clamp01((t - c.uiDelay) / Math.max(0.01, c.uiTime));
+  return { load: introDoneAt < 0, env: easeIO3(env), ui: easeIO3(u), uiMove: (1 - easeIO5(u)) * c.uiMove,
+    done: introDoneAt >= 0 && env >= 1 && u >= 1, bar: introDoneAt < 0 ? 1 : 1 - easeIO3(clamp01(t / 0.35)) };
+}
+const INGOT_HEAT = [
+  ['#3a3a44', '#6b6b78', '#9a9aa8'], ['#5a1410', '#9a2418', '#c8402a'], ['#8a2a08', '#e0601a', '#ff9a3a'],
+  ['#b0600a', '#ffb02a', '#ffe070'], ['#d89a20', '#ffe070', '#fffbe0'],
+];
+function heatColor(h, i) {
+  const x = Math.min(INGOT_HEAT.length - 1.001, Math.max(0, h) * (INGOT_HEAT.length - 1)), n = Math.floor(x), k = x - n;
+  const a = parseInt(INGOT_HEAT[n][i].slice(1), 16), b = parseInt(INGOT_HEAT[n + 1][i].slice(1), 16);
+  const ch = (sh) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+const barCv = document.createElement('canvas'); barCv.width = 64; barCv.height = 14;
+function drawLoadBar(p, alpha) {
+  const g = barCv.getContext('2d'), BW = 64, BH = 14, L = 2, R = BW - 3, top = 2, bot = BH - 3;
+  const w = Math.round(p * (R - L - 1)), now = performance.now();
+  g.clearRect(0, 0, BW, BH);
+  g.fillStyle = '#1a0c05';
+  g.fillRect(L + 1, top - 1, R - L - 1, 1); g.fillRect(L, bot + 1, R - L + 1, 1);
+  g.fillRect(L - 1, top, 1, bot - top + 1); g.fillRect(R + 1, top, 1, bot - top + 1);
+  g.fillStyle = '#2a2a32'; g.fillRect(L, top, R - L + 1, bot - top + 1);
+  g.fillStyle = '#3a3a44'; g.fillRect(L, top, R - L + 1, 2);
+  if (w > 0) {
+    const h = 0.15 + 0.85 * p, fl = 0.04 * Math.sin(now / 60);
+    g.fillStyle = heatColor(h, 1); g.fillRect(L, top, w, bot - top + 1);
+    g.fillStyle = heatColor(h + 0.1, 2); g.fillRect(L, top, w, 2);
+    g.fillStyle = heatColor(h - 0.1, 0); g.fillRect(L, bot - 1, w, 2);
+    g.fillStyle = heatColor(h + 0.25 + fl, 2); g.fillRect(L + w - 1, top, 1, bot - top + 1);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(L + 2, top, 3, 1);
+  const k = snapPx(CONFIG.intro.barScale), bw = BW * k, bh = BH * k;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(barCv, snapPos(W / 2 - bw / 2), snapPos(H * CONFIG.intro.barY - bh / 2), bw, bh);
+  ctx.restore();
+}
+function updateIntro(dt) {
+  introT += dt;
+  if (introDoneAt >= 0) return;
+  const c = CONFIG.intro, ready = pageLoaded && introT >= c.minTime;
+  const target = ready ? 1 : Math.min(0.9, introT / (c.minTime * 1.3));   // creeps to 90%, finishes when loaded
+  introP += (target - introP) * Math.min(1, dt * 7);
+  if (ready && introP > 0.99) { introP = 1; introDoneAt = introT + 0.25; }   // a short beat at full heat
+}
+
 // ---- Loop --------------------------------------------------------------------
 
 let last = performance.now();
@@ -1506,11 +1575,19 @@ function frame() {
   last = now;
 
   if (CONFIG.stage !== cfgStage) { cfgStage = CONFIG.stage; setStage(CONFIG.stage); }   // ⚙ stage moved
-  updateFeeding(dt);
+  updateIntro(dt);
+  const intro = introState();
+  if (intro.done) updateFeeding(dt);                            // no food during the loading intro
   fire.update(dt);
 
   // The living room, its flickering firelight, and the Fury look (red room, speed lines).
-  room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'), CONFIG.sceneUp, SCENE_S);
+  // Loading intro: black, then the room fades in.
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (intro.env > 0) {
+    ctx.globalAlpha = intro.env;
+    room.draw(ctx, dt, fire.heat, furyMix, assetImg('room'), assetImg('roomLight'), CONFIG.sceneUp, SCENE_S);
+    ctx.globalAlpha = 1;
+  }
   fire.draw(ctx, FIRE_X, FIRE_Y);
   drawPile();
   drawRings();
@@ -1522,13 +1599,23 @@ function frame() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp, SCENE_S);                                       // dark soft edge on top, to focus on the fire
-  drawShop();
-  drawIngots();
-  drawCoins();
-  drawHits();
-  drawHud();
-  if (window.Forge) Forge.draw(dt);                            // FORGE page and the bottom bar
+  if (intro.env > 0) { ctx.globalAlpha = intro.env; room.drawVignette(ctx, CONFIG.vignette, CONFIG.vignetteHole, CONFIG.sceneUp, SCENE_S); ctx.globalAlpha = 1; }   // dark soft edge on top, to focus on the fire
+  if (intro.bar > 0) drawLoadBar(introP, intro.bar);
+  if (intro.ui > 0) {
+    // UI slides in: the bottom (panels, bar) comes up, the top (HUD) comes down, both fading in.
+    uiAlpha = intro.ui;
+    ctx.save(); ctx.globalAlpha = intro.ui; ctx.translate(0, intro.uiMove);
+    drawShop();
+    if (window.Forge) Forge.draw(dt);                          // FORGE page and the bottom bar
+    ctx.restore();
+    drawIngots();
+    drawCoins();
+    drawHits();
+    ctx.save(); ctx.globalAlpha = intro.ui; ctx.translate(0, -intro.uiMove);
+    drawHud();
+    ctx.restore();
+    uiAlpha = 1;
+  }
   drawInfo();
 
   if (CONFIG.cheat.size !== lastCheatSize) {   // keep ⚙ and 🎨 just right of the double-tap square

@@ -29,5 +29,3 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 - `sfx/*.mp3`: sounds made in Layer (ElevenLabs Sound Effects v3), mono mp3, about 90 KB in all.
   chew (tap), glurp (swallow, burp), coin (coin pops out), bounce (coin hits the floor), fury (Fury starts),
   button (UI taps), anvil (3 hammer hits when a knife is forged, built from one Layer hit), fire (10 s cozy fire loop). Played by `sound.js`; volumes in `CONFIG.sound`.
-- `splash-bg.webp` (768×1536) and `splash-logo.png`: splash screen key art and logo, made in Layer
-  (the room and an in-game flame screenshot as references). The loading bar is a pixel ingot drawn by `splash.js`.

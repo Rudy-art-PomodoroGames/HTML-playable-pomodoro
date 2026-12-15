@@ -242,10 +242,10 @@
       const on = page === b.id;
       pxBox(b.x, b.y, b.w, b.h, b.off ? 'navSlot' : on ? 'gold' : 'navSlot');
       const im = navImg(b.id), is = CONFIG.nav.iconSize;
-      ctx.globalAlpha = b.off ? 0.4 : 1;
+      ctx.globalAlpha = (b.off ? 0.4 : 1) * uiAlpha;
       if (im) { if (b.off) ctx.filter = 'grayscale(1)'; fit(im, b.x + b.w / 2, b.y + 3 + is / 2, is); ctx.filter = 'none'; }
       text(b.label, b.x + b.w / 2, b.y + b.h - 9, CONFIG.nav.labelSize, on ? INK : '#f8e5c5', 'center', 700);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = uiAlpha;
     }
     if (shopNote > 0) { const b = navButtons()[0]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; pixelText('COMING SOON', b.x + b.w / 2, b.y - 12, 12, C.gold, CONFIG.textOutline, 1); }
     ctx.restore();
