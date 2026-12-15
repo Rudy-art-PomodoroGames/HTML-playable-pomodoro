@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 113;
+const BUILD = 114;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -62,7 +62,7 @@ const CONFIG = {
   vignette: 0.46,
   vignetteHole: 0.83,
   uiAngle: { tin: 0, copper: 0, bronze: 0, iron: 0, steel: 45, silver: 0, gold: 0, star: 0 },   // tilt of each food in the UI (badges, top right, Food rate icon), degrees
-  menu: { x: 330, y: 31, rowGap: 25, textSize: 15, unitColor: '#ff6a5a' },   // top right: the menu card button; its popup lists every food, HP and coins
+  menu: { x: 330, y: 31, rowGap: 32, textSize: 18, iconScale: 2.1, coinSize: 17, unitColor: '#ff6a5a' },   // top right: the menu card button; its popup lists every food, HP and coins
   textOutline: '#000000',            // art guideline: every text in the game uses this outline colour
   hudCoin: 28,                        // size of the coin icon next to the coin counter at the top                      // dark soft edge on top of the scene: 0 = none, 1 = 100% black at the edges
   stage: 1,                           // which food arrives now, 1..8 (to review the stages until the meta is in)
@@ -251,6 +251,8 @@ const CONFIG_HELP = {
   'menu.x': 'Menu card button (top right): centre, from the left.',
   'menu.y': 'Menu card button (top right): centre, from the top.',
   'menu.rowGap': 'Menu popup: height of one row (one food).',
+  'menu.iconScale': 'Menu list: size of the food pictures.',
+  'menu.coinSize': 'Menu list: size of the coin next to each value.',
   'menu.textSize': 'Menu popup: size of the names, HP and coins.',
   'menu.unitColor': 'Menu popup: colour of the word HP.',
   'food.newShare': 'Every food reached so far is thrown, not only the newest. Share of throws that are the newest food (0.4 = 40%); the older ones share the rest equally. 0 = all foods equally likely.',
@@ -1430,25 +1432,25 @@ function drawMenu() {
   ctx.drawImage(img, 0, 0, iw, ih * t, x, y, w, nat * t);                                         // top
   ctx.drawImage(img, 0, ih * t, iw, ih * (1 - t - bt), x, y + nat * t, w, h - nat * (t + bt));    // middle, stretched
   ctx.drawImage(img, 0, ih * (1 - bt), iw, ih * bt, x, y + h - nat * bt, w, nat * bt);            // bottom
-  const cx = x + w * 0.475, bx = x + w * 0.1, bw = w * 0.76;
+  const cx = x + w * 0.475, bx = x + w * 0.08, bw = w * 0.82;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   pixelText('MENU', cx, y + nat * 0.2, c.titleSize, '#ffffff', CONFIG.textOutline, 2);
   const n = Math.max(1, Math.min(8, Math.round(stage))), ci = assetImg('coin') || coinFallback, y0 = y + nat * 0.38;
   for (let i = 0; i < rows; i++) {
     const kind = stageKey(i + 1), ry = y0 + i * mc.rowGap, known = i < n;
-    const fpx = 1.6 * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
+    const fpx = mc.iconScale * Math.min(1.6, 1 / foodSize(kind) ** 0.5);
     ctx.globalAlpha = known ? 1 : 0.45;
-    drawFood(kind, bx + 10, ry, fpx, uiRot(kind), 0, 1, false);
+    drawFood(kind, bx + 13, ry, fpx, uiRot(kind), 0, 1, false);
     ctx.textAlign = 'left';
-    pixelText(known ? FOODS[kind].name : '???', bx + 26, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
+    pixelText(known ? FOODS[kind].name : '???', bx + 33, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
     if (known) {
       ctx.textAlign = 'right';
       const hp = num(CONFIG.foods[kind].hp);
-      pixelText('HP', bx + bw * 0.74, ry + 1, mc.textSize - 4, mc.unitColor, CONFIG.textOutline, 1);
-      ctx.font = `400 ${mc.textSize - 4}px ${gameFont()}`;
-      pixelText(hp, bx + bw * 0.74 - ctx.measureText('HP').width - 3, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
-      pixelText(num(CONFIG.foods[kind].value * (1 + perk('coins'))), bx + bw - 14, ry, mc.textSize, '#ffcf3f', CONFIG.textOutline, 1);
-      drawCoinFrame(ci, coinFrames(ci), 0, bx + bw - 5, ry, 13);
+      pixelText('HP', bx + bw * 0.76, ry + 1, mc.textSize - 5, mc.unitColor, CONFIG.textOutline, 1);
+      ctx.font = `400 ${mc.textSize - 5}px ${gameFont()}`;
+      pixelText(hp, bx + bw * 0.76 - ctx.measureText('HP').width - 3, ry, mc.textSize, '#ffffff', CONFIG.textOutline, 1);
+      pixelText(num(CONFIG.foods[kind].value * (1 + perk('coins'))), bx + bw - mc.coinSize - 3, ry, mc.textSize, '#ffcf3f', CONFIG.textOutline, 1);
+      drawCoinFrame(ci, coinFrames(ci), 0, bx + bw - mc.coinSize / 2, ry, mc.coinSize);
     }
     ctx.globalAlpha = 1;
   }
