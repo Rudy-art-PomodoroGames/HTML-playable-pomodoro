@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 115;
+const BUILD = 116;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -1608,13 +1608,15 @@ function frame() {
     uiAlpha = intro.ui;
     ctx.save(); ctx.globalAlpha = intro.ui; ctx.translate(0, intro.uiMove);
     drawShop();
-    if (window.Forge) Forge.draw(dt);                          // FORGE page and the bottom bar
     ctx.restore();
     drawIngots();
     drawCoins();
     drawHits();
     ctx.save(); ctx.globalAlpha = intro.ui; ctx.translate(0, -intro.uiMove);
     drawHud();
+    ctx.restore();
+    ctx.save(); ctx.globalAlpha = intro.ui; ctx.translate(0, intro.uiMove);
+    if (window.Forge) Forge.draw(dt);                          // FORGE page and the bottom bar, on top of the game UI
     ctx.restore();
     uiAlpha = 1;
   }
