@@ -22,6 +22,7 @@
     pixelScale: 6,                         // canvas units per fire pixel (at resolution 1)
     resolution: 1,                         // pixel density: 2 = twice as many (smaller) pixels, same size on screen
     faceStyle: 'smooth',                   // 'smooth' = curves at full screen resolution, 'pixel' = pixel face (faceRes)
+    facePixel: 1,                          // smooth face: size of one of its pixels in game units (0 = no pixels, pure curves)
     smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0',
     faceRes: 3,                            // the face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire
     fps: 20,                               // fire updates per second
@@ -908,6 +909,27 @@
       c.restore();
     }
 
+    // The smooth face drawn small (one pixel = facePixel game units), hard-edged, then scaled up with
+    // no smoothing: the same round shapes, with a pixel look. Redrawn only when the face changes.
+    let pixCanvas = null, pixCtx = null, pixKey = '';
+    function drawPixelatedFace(c, ox, oy, s, w, h) {
+      const k = cfg.facePixel, pw = Math.max(1, Math.round(w / k)), ph = Math.max(1, Math.round(h / k));
+      if (!pixCanvas) { pixCanvas = document.createElement('canvas'); pixCtx = pixCanvas.getContext('2d', { willReadFrequently: true }); }
+      const key = [pw, ph, s].join('|');
+      if (pixCanvas.width !== pw || pixCanvas.height !== ph) { pixCanvas.width = pw; pixCanvas.height = ph; }
+      if (key !== pixKey || pixCanvas._state !== faceState) {
+        pixKey = key; pixCanvas._state = faceState;
+        pixCtx.clearRect(0, 0, pw, ph);
+        drawSmoothFace(pixCtx, 0, 0, s * pw / w);
+        const im = pixCtx.getImageData(0, 0, pw, ph), d = im.data;   // hard edges: no half-transparent pixels
+        for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 110 ? 255 : 0;
+        pixCtx.putImageData(im, 0, 0);
+      }
+      const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
+      c.drawImage(pixCanvas, ox, oy, w, h);
+      c.imageSmoothingEnabled = sm;
+    }
+
     function draw(ctx, x, y) {
       const s = (cfg.pixelScale * boost) / res, w = W * s, h = H * s;   // smaller pixels at higher resolution, same size overall
       if (cfg.glow + heat * cfg.eatGlow > 0) {
@@ -922,7 +944,10 @@
       ctx.imageSmoothingEnabled = false;
       const ox = Math.round(x + shakeX - w / 2), oy = Math.round(y + shakeY + dropY - h);   // dropY: the arrival dip
       ctx.drawImage(off, ox, oy, w, h);
-      if (cfg.faceStyle === 'smooth') drawSmoothFace(ctx, ox, oy, s);
+      if (cfg.faceStyle === 'smooth') {
+        if (cfg.facePixel > 0) drawPixelatedFace(ctx, ox, oy, s, w, h);
+        else drawSmoothFace(ctx, ox, oy, s);
+      }
       else ctx.drawImage(foff, ox, oy, w, h);       // the pixel face, at its finer resolution
       lastDraw = { ox, oy, s };
       ctx.imageSmoothingEnabled = smooth;

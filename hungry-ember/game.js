@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 128;
+const BUILD = 129;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -27,7 +27,7 @@ const CONFIG = {
     happyEyes: true, happyWidth: 1, happyThickness: 2, happyY: -0.06,
     hue: 0, colorSteps: 5,
     rimColor: '#ffe27a', rimWidth: 22, rimSide: 1, holeColor: '#2a0c04',
-    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceStyle: 'smooth', smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0', faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
+    eyeShine: '#ffffff', shineSize: 0.35, teethColor: '#fff4dc', teethSize: 1, mouthStroke: 2, faceStyle: 'smooth', facePixel: 1, smoothLine: 0.07, smoothSmileW: 0.95, smoothSmileH: 1.7, smoothFangW: 0.2, smoothFangH: 0.2, smoothGrinTeeth: '#ffd9b0', faceRes: 3, teethShade: '#d9bf91', teethMid: '#ecd9b8', teethW: 12, teethH: 11, tongueShade: '#b8304a', tongueLight: '#ff8a96', tongueColor: '#e8455a', tongueSize: 1,
     mouthY: 0.36, mouthW: 0.3, mouthH: 0.12,
     mouthOpen: 0,
     faceMargin: 3, faceWake: 3.5, faceCalm: 0.2, facePart: 3, faceHeat: 29,
@@ -379,6 +379,7 @@ const CONFIG_HELP = {
   'fire.tongueSize': 'Size of the tongue (1 = normal).',
   'fire.mouthStroke': 'Dark inner border of the mouth, in face pixels (faceRes). It hides the edges of the teeth, tongue and food, like the logo. 0 = none.',
   'fire.faceStyle': 'smooth = the face is drawn with round curves at full screen resolution. pixel = the older pixel face.',
+  'fire.facePixel': 'Smooth face: size of its pixels, in game units. 0 = pure smooth curves (vector look); 1 = small pixels; 2-3 = chunkier, closer to the flame (3 = the flame\'s own pixel size).',
   'fire.smoothLine': 'Smooth face: thickness of the dark lines (mouth outline; eyes are a bit thicker), compared to the flame size.',
   'fire.smoothSmileW': 'Smooth face: width of the resting smile, compared to the mouth width.',
   'fire.smoothSmileH': 'Smooth face: height of the resting smile.',
@@ -440,7 +441,7 @@ if (window.SettingsPanel) {
     config: CONFIG,
     storageKey: 'hungry-ember.config',
     help: CONFIG_HELP,
-    sliders: { vignette: [0, 1, 0.01], vignetteHole: [0, 0.95, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25] },
+    sliders: { vignette: [0, 1, 0.01], vignetteHole: [0, 0.95, 0.01], stage: [1, 8, 1], 'fire.eatBrightness': [0, 1, 0.01], 'fire.eatGlow': [0, 2, 0.05], 'fire.hue': [-180, 180, 1], 'fire.colorSteps': [3, 12, 1], 'fire.resolution': [0.5, 3, 0.25], 'fire.facePixel': [0, 3, 0.25] },
     hide: ['fire.palette', 'fire.chewsMin', 'fire.chewsMax', 'fire.chewTime', 'fire.chewOpen'],   // palette: set with hue / colour steps; chews: not used here
     mount: canvas.parentElement,
     restartLabel: 'Reset progress',
@@ -1609,7 +1610,7 @@ function heatColor(h, i) {
   const ch = (sh) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
-const logoImg = new Image(); logoImg.src = `assets/logo.png?v=${BUILD}`;   // Hungry Forge: Idle Smith (Layer)
+const logoImg = new Image(); logoImg.src = `assets/logo-text.png?v=${BUILD}`;   // Hungry Forge: Idle Smith, text only (the live flame is the mascot)
 const barCv = document.createElement('canvas'); barCv.width = 64; barCv.height = 9;
 function drawLoadBar(p, alpha) {
   const g = barCv.getContext('2d'), BW = 64, BH = 9, L = 2, R = BW - 3, top = 2, bot = BH - 3;
