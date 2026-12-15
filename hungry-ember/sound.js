@@ -2,8 +2,8 @@
 // sfx(name) plays a one-shot; the cozy fire loop starts on the first tap (phones only allow sound after a tap).
 // Volumes and the on/off switch are in CONFIG.sound (read at play time).
 (() => {
-  const NAMES = ['chew', 'glurp', 'coin', 'bounce', 'fury', 'button', 'fire'];
-  const GAP = { chew: 0.04, glurp: 0.05, coin: 0.05, bounce: 0.07, button: 0.05, fury: 0.5 };   // min seconds between two plays
+  const NAMES = ['chew', 'glurp', 'coin', 'bounce', 'fury', 'button', 'anvil', 'fire'];
+  const GAP = { chew: 0.04, glurp: 0.05, coin: 0.05, bounce: 0.07, button: 0.05, fury: 0.5, anvil: 0.5 };   // min seconds between two plays
   const AC = window.AudioContext || window.webkitAudioContext;
   const ac = AC ? new AC() : null;
   const bufs = {}, last = {};
@@ -59,7 +59,7 @@
     update();
     const g = ac.createGain(); g.gain.value = (c[name] ?? 1) * vol; g.connect(master);
     const s = ac.createBufferSource(); s.buffer = b;
-    s.playbackRate.value = name === 'fury' ? 1 : 1 + (Math.random() * 2 - 1) * (c.pitchJitter ?? 0.06);   // a little variety
+    s.playbackRate.value = name === 'fury' || name === 'anvil' ? 1 : 1 + (Math.random() * 2 - 1) * (c.pitchJitter ?? 0.06);   // a little variety
     s.connect(g); s.start(t);
   };
   window.sfxUpdate = update;

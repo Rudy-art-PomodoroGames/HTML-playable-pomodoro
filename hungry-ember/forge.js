@@ -345,7 +345,7 @@
         count -= k.fee;
         forged[k.key] = true;
         flash = 0.6;
-        sfx('coin'); sfx('glurp');
+        sfx('anvil');
         if (CONFIG.haptics.on && canVibrate) haptic(CONFIG.haptics.swallowMs);
         saveProgress();
       }
