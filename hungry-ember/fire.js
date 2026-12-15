@@ -21,6 +21,7 @@
     width: 36, height: 48,                 // fire grid, in fire pixels
     pixelScale: 6,                         // canvas units per fire pixel (at resolution 1)
     resolution: 1,                         // pixel density: 2 = twice as many (smaller) pixels, same size on screen
+    faceRes: 3,                            // the face (eyes, mouth, teeth, tongue) is drawn this many times finer than the fire
     fps: 20,                               // fire updates per second
     bodyRadius: 0.34,                      // round body radius, as a share of the grid width
     tipStretch: 2.4,                       // how tall the flame above the body is
@@ -38,7 +39,9 @@
     holeColor: '#1a0b3d',                  // colour of the eye and mouth holes ('' = see-through)
     eyeShine: '#ffffff', shineSize: 0.35,  // white shine dot in each round eye ('' = none); size × eye width
     teethColor: '#fff4dc', teethSize: 1,   // two fangs at the top of the open mouth ('' = none)
-    mouthStroke: 1,                        // dark inner border of the mouth, in fire pixels: hides the teeth, tongue and food edges
+    teethShade: '#d9bf94',                 // shaded side of the fangs
+    tongueShade: '#b8304a', tongueLight: '#ff8a96', // tongue shadow (bottom and middle groove) and its highlight
+    mouthStroke: 2,                        // dark inner border of the mouth, in face pixels (see faceRes): hides the teeth, tongue and food edges
     tongueColor: '#e8455a', tongueSize: 1, // tongue at the bottom of the mouth ('' = none)
     rimWidth: 22,                          // how thick the rim light is (0 = off)
     rimSide: 1,                            // 1 = rim light on the right, -1 = on the left
@@ -157,7 +160,7 @@
     // Use the caller's object itself (filled with defaults) so live edits apply.
     const cfg = userCfg || {};
     for (const k of Object.keys(DEFAULTS)) if (!(k in cfg)) cfg[k] = Array.isArray(DEFAULTS[k]) ? DEFAULTS[k].slice() : DEFAULTS[k];
-    let W, H, res = 1, off, octx, img, px, body, tone, rowSway, rowK, lut, glowCanvas;
+    let W, H, res = 1, off, octx, img, px, faceK = 3, FW, FH, foff, fctx, fimg, fpx, body, tone, rowSway, rowK, lut, glowCanvas;
     let n1, n2, t = 0, acc = 0, blinkT = 0, sig = '';
     let face, faceBox = null;                       // per-pixel 0..1 "near the face" field, and where it was last written
     let obst, obstBoxes = [], obstacles = [];       // thrown objects: signed push field (-1..1, sign = which side), its boxes, the objects
@@ -186,6 +189,10 @@
       img = octx.createImageData(W, H);
       px = new Uint32Array(img.data.buffer);
       face = new Float32Array(W * H);
+      faceK = Math.max(1, Math.min(6, Math.round(cfg.faceRes || 1)));   // face layer: faceK x finer pixels
+      FW = W * faceK; FH = H * faceK;
+      foff = document.createElement('canvas'); foff.width = FW; foff.height = FH;
+      fctx = foff.getContext('2d'); fimg = fctx.createImageData(FW, FH); fpx = new Uint32Array(fimg.data.buffer);
       faceBox = null;
       obst = new Float32Array(W * H);
       obstBoxes = [];
@@ -233,7 +240,7 @@
     }
 
     function signature() {
-      return [cfg.width, cfg.height, cfg.resolution, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.holeColor].join('|');
+      return [cfg.width, cfg.height, cfg.resolution, cfg.faceRes, cfg.bodyRadius, cfg.tipStretch, cfg.coreLow, cfg.flicker, cfg.seed, cfg.holeColor].join('|');
     }
 
     // Clear a happy-eye caret "^" (a hole in the fire), centred on fire pixel (ex, ey):
@@ -306,24 +313,31 @@
       if (px[i] === holeFill) px[i] = col;
     }
     function eyeShine(ex, ey, rx, ry) {               // a small square of white, top left of the eye
-      if (!cfg.eyeShine || ry < 2) return;
-      const col = hexToABGR(cfg.eyeShine), n = Math.max(1, Math.round(rx * cfg.shineSize));
-      const x0 = Math.round(ex - rx * 0.5), y0 = Math.round(ey - ry * 0.55);
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) paint(x0 + x, y0 + y, col);
+      if (!cfg.eyeShine || ry < 2 * faceK) return;
+      const col = hexToABGR(cfg.eyeShine), r = Math.max(0.5, rx * cfg.shineSize / 2);
+      const cx = ex - rx * 0.38, cy = ey - ry * 0.4;                  // a round dot, top left of the eye
+      for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+        for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++)
+          if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) paint(x, y, col);
     }
     function mouthDetails(mx, my, rx, ry, opened) {
-      if (cfg.tongueColor && ry >= 2) {               // tongue: a rounded blob at the bottom of the mouth
+      if (cfg.tongueColor && ry >= 2 * faceK) {               // tongue: a rounded blob at the bottom of the mouth
         const col = hexToABGR(cfg.tongueColor), k = cfg.tongueSize;
+        const shadeT = cfg.tongueShade ? hexToABGR(cfg.tongueShade) : col, lightT = cfg.tongueLight ? hexToABGR(cfg.tongueLight) : col;
         const tx = mx, ty = my + ry * (opened ? 0.62 : 0.55), trx = rx * 0.55 * k, tr = ry * (opened ? 0.42 : 0.5) * k;
         for (let y = Math.floor(ty - tr); y <= Math.ceil(ty + tr); y++)
           for (let x = Math.floor(tx - trx); x <= Math.ceil(tx + trx); x++) {
-            const dx = (x + 0.5 - tx) / trx, dy = (y + 0.5 - ty) / tr;
-            if (dx * dx + dy * dy <= 1) paint(x, y, col);
+            const dx = (x + 0.5 - tx) / trx, dy = (y + 0.5 - ty) / tr, d = dx * dx + dy * dy;
+            if (d > 1) continue;
+            let c = col;                                // shaded bottom, a groove down the middle, a highlight top left
+            if (dy > 0.45 || d > 0.72 && dy > 0 || (Math.abs(x + 0.5 - tx) < Math.max(0.6, trx * 0.07) && dy < 0.3)) c = shadeT;
+            else if ((dx + 0.42) ** 2 + (dy + 0.3) ** 2 < 0.05) c = lightT;
+            paint(x, y, c);
           }
       }
-      if (cfg.teethColor && opened && ry >= 2) {      // two round-tipped fangs hanging from the top edge
-        const col = hexToABGR(cfg.teethColor), k = cfg.teethSize;
-        const tw = Math.max(2, Math.round(rx * 0.4 * k)), th = Math.max(2, Math.round(ry * 0.75 * k)), r = tw / 2;
+      if (cfg.teethColor && opened && ry >= 2 * faceK) {      // two round-tipped fangs hanging from the top edge
+        const col = hexToABGR(cfg.teethColor), k = cfg.teethSize, shadeC = cfg.teethShade ? hexToABGR(cfg.teethShade) : col;
+        const tw = Math.max(2, Math.round(rx * 0.4 * k)), th = Math.max(2, Math.round(ry * 0.6 * k)) + strokePx(), r = tw / 2;   // the top part hides under the stroke
         for (const sd of [-1, 1]) {
           const cx = mx + sd * rx * 0.38;                  // tooth centre (x)
           const col0 = Math.max(0, Math.min(W - 1, Math.round(cx)));
@@ -332,16 +346,18 @@
           for (let y = 0; y < th; y++)
             for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
               const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - (th - r)) / r;
-              if (Math.abs(dx) <= 1 && (y + 0.5 <= th - r || dx * dx + dy * dy <= 1)) paint(x, top + y, col);
+              if (Math.abs(dx) <= 1 && (y + 0.5 <= th - r || dx * dx + dy * dy <= 1))
+                paint(x, top + y, dx * sd > 0.3 || (y + 0.5 > th - r && dy > 0.35) ? shadeC : col);   // outer side and tip in shade
             }
         }
       }
     }
     // Inner stroke: mouth pixels within `mouthStroke` of the edge go back to the hole colour, and the
     // food window (mouthRuns) shrinks to the inside, so nothing touches the mouth's outline.
+    function strokePx() { return Math.max(0, Math.round(cfg.mouthStroke * res / faceK)); }   // in face-layer pixels
     let mouthMask = null;
     function mouthStroke(runs) {
-      const n = Math.round(cfg.mouthStroke * res);
+      const n = strokePx();
       if (n <= 0 || !runs.length) return runs;
       if (!mouthMask || mouthMask.length !== W * H) mouthMask = new Uint8Array(W * H);
       const m = mouthMask; m.fill(0);
@@ -574,42 +590,53 @@
         }
       }
 
-      // Face: the holes (fire not drawn there). The mouth's pixels are recorded (mouthRuns) so
-      // the game can show the food inside it, using the mouth as a window.
+      // Face: drawn on its own layer at `faceRes` times the fire's resolution (rounder eyes and
+      // mouth, room for shading), on top of the fire. The face helpers draw into whatever px/W/H/res
+      // are, so they are pointed at the face layer for this block. The mouth's pixels are recorded
+      // (mouthRuns, in face-layer pixels) so the game can show the food inside it.
+      const FK = faceK;
+      const keep = [px, W, H, res];
+      px = fpx; W = FW; H = FH; res *= FK;
+      fpx.fill(0);
+      const F_eyeL = eyeL * FK, F_eyeR = eyeR * FK, F_ey = ey * FK, F_eyeRx = eyeRx * FK, F_eyeRy = eyeRy * FK;
+      const F_fx = fx * FK, F_my = my * FK, F_mRx = mRx * FK, F_mRy = mRy * FK, F_R = R * FK;
       mouthRuns = [];
       const thick = Math.max(1, Math.round(cfg.happyThickness * res));
       if (furyFace) {                                           // Fury: >o<
-        chevron(eyeL, ey, eyeRx * cfg.furyEyes, 1);
-        chevron(eyeR, ey, eyeRx * cfg.furyEyes, -1);
-        const r = mRx * cfg.furyMouth * (1 + open * 0.3);
-        hole(fx, my, r, Math.max(mRy, r), false, mouthRuns);
-        mouthDetails(fx, my, r, Math.max(mRy, r), true);
+        chevron(F_eyeL, F_ey, F_eyeRx * cfg.furyEyes, 1);
+        chevron(F_eyeR, F_ey, F_eyeRx * cfg.furyEyes, -1);
+        const r = F_mRx * cfg.furyMouth * (1 + open * 0.3);
+        hole(F_fx, F_my, r, Math.max(F_mRy, r), false, mouthRuns);
+        mouthDetails(F_fx, F_my, r, Math.max(F_mRy, r), true);
       } else if (swallowT > 0) {                                // swallowing: -_-
-        bar(eyeL, ey, eyeRx * 1.15, thick);
-        bar(eyeR, ey, eyeRx * 1.15, thick);
-        bar(fx, my, mRx * 0.7, thick, mouthRuns);
+        bar(F_eyeL, F_ey, F_eyeRx * 1.15, thick);
+        bar(F_eyeR, F_ey, F_eyeRx * 1.15, thick);
+        bar(F_fx, F_my, F_mRx * 0.7, thick, mouthRuns);
       } else {
         if (cfg.happyEyes && smileT <= 0 && (bitesLeft > 0 || chewsLeft > 0)) { // chomping: happy ^^ eyes (round eyes while smiling :) )
-          const hy = ey + cfg.happyY * R;
-          caret(eyeL, hy, eyeRx);
-          caret(eyeR, hy, eyeRx);
+          const hy = F_ey + cfg.happyY * F_R;
+          caret(F_eyeL, hy, F_eyeRx);
+          caret(F_eyeR, hy, F_eyeRx);
         } else {
-          hole(eyeL, ey, eyeRx, eyeRy, false);
-          hole(eyeR, ey, eyeRx, eyeRy, false);
-          eyeShine(eyeL, ey, eyeRx, eyeRy);
-          eyeShine(eyeR, ey, eyeRx, eyeRy);
+          hole(F_eyeL, F_ey, F_eyeRx, F_eyeRy, false);
+          hole(F_eyeR, F_ey, F_eyeRx, F_eyeRy, false);
+          eyeShine(F_eyeL, F_ey, F_eyeRx, F_eyeRy);
+          eyeShine(F_eyeR, F_ey, F_eyeRx, F_eyeRy);
         }
         if (smileT > 0 && open < 0.25) {                        // just swallowed: big :) smile
-          const sry = Math.max(mRy, cfg.mouthH * R) * cfg.smileSize * 1.6;
-          hole(fx, my, mRx * cfg.smileSize, sry, true, mouthRuns);
-          mouthDetails(fx, my, mRx * cfg.smileSize, sry, false);
+          const sry = Math.max(F_mRy, cfg.mouthH * F_R) * cfg.smileSize * 1.6;
+          hole(F_fx, F_my, F_mRx * cfg.smileSize, sry, true, mouthRuns);
+          mouthDetails(F_fx, F_my, F_mRx * cfg.smileSize, sry, false);
         } else {
-          hole(fx, my, mRx, mRy, open < 0.25, mouthRuns);       // closed = smile (lower half only)
-          mouthDetails(fx, my, mRx, mRy, open >= 0.25);
+          hole(F_fx, F_my, F_mRx, F_mRy, open < 0.25, mouthRuns);       // closed = smile (lower half only)
+          mouthDetails(F_fx, F_my, F_mRx, F_mRy, open >= 0.25);
         }
       }
 
       if (swallowT <= 0 || furyFace) mouthRuns = mouthStroke(mouthRuns);
+
+      [px, W, H, res] = keep;
+      fctx.putImageData(fimg, 0, 0);
 
       lastMouth = [fx, my];  // where bite particles pop from (fire pixels)
       mouthBox = [fx, my, mRx, mRy];
@@ -754,6 +781,7 @@
       ctx.imageSmoothingEnabled = false;
       const ox = Math.round(x + shakeX - w / 2), oy = Math.round(y + shakeY + dropY - h);   // dropY: the arrival dip
       ctx.drawImage(off, ox, oy, w, h);
+      ctx.drawImage(foff, ox, oy, w, h);            // the face, at its finer resolution
       ctx.imageSmoothingEnabled = smooth;
 
       // Bite particles, snapped to the fire's pixel grid so they match its pixels.
@@ -811,6 +839,7 @@
       get smiling() { return smileT > 0; },
       // The mouth hole, in fire pixels: rows [y, x0, x1], and [centreX, centreY, radiusX, radiusY].
       get mouthRuns() { return mouthRuns; },
+      get faceRes() { return faceK; },          // mouthRuns are in fire pixels / faceRes
       get mouthBox() { return mouthBox; },
       get pixels() { return W * H; },
       get renderMs() { return renderMs; },
