@@ -25,4 +25,4 @@ Font: `Jersey10-Regular.ttf` (pixel font Jersey 10, SIL Open Font License, see `
 ## Forge (build 79; the collection page was merged into it in build 97)
 - `knives/<key>.png`: the 12 knives (256×256, Layer), keys listed in `forge.js`.
 - Ingots: drawn by code in forge.js (makeIngot), one clean pixel shape recoloured per metal; big (pops out of the fire) and small (forge recipe).
-- `nav-shop.png` (32×32), `nav-forge.png` (41×35): the bottom bar icons, Layer pixel art snapped to its pixel grid, drawn x1.
+- `nav-shop.png` (32×32), `nav-forge.png` (23×20): the bottom bar icons, Layer pixel art snapped to its pixel grid (shop x1, anvil x1.5).
