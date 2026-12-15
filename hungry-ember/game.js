@@ -5,7 +5,7 @@
 // is a Perfect: that piece is swallowed at once. Every value is in ⚙, the art in 🎨.
 
 // Build number, shown right-middle with the settings buttons (double tap). Bump it with the ?v= in index.html on every push.
-const BUILD = 116;
+const BUILD = 117;
 
 // ---- Tunable values -------------------------------------------------------
 
@@ -1553,6 +1553,8 @@ function drawLoadBar(p, alpha) {
   const k = snapPx(CONFIG.intro.barScale), bw = BW * k, bh = BH * k;
   ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(barCv, snapPos(W / 2 - bw / 2), snapPos(H * CONFIG.intro.barY - bh / 2), bw, bh);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';                 // build number under the bar
+  pixelText(`build ${BUILD}`, W / 2, H * CONFIG.intro.barY + bh / 2 + 14, 12, '#9a8a7a', CONFIG.textOutline, 1);
   ctx.restore();
 }
 function updateIntro(dt) {
