@@ -38,4 +38,8 @@ Not in the playable yet. Apply it to the full game design and any future upgrade
   interaction):
   1. Fire power.
   2. Revenue from eating.
-  3. The incoming food, or the Fury: still to confirm (check Paul's Fire GDD).
+  3. The incoming food, or the Fury: still to confirm (check Paul's Fire GDD). Leaning to the
+     incoming food: in the 2026-12-14 sprint planning, Paul put Fury upgrades (faster charge,
+     longer duration) in the skill tree.
+- From the same 2026-12-14 call: the skill tree is mostly KPI variations (Fury charge and
+  duration, better percentages, new metals). Worth testing, but not in version 1.
