@@ -26,3 +26,16 @@ safety gate before building it:
   same hue family, but bronze is much darker, so it reads fine). Use both levers as the set grows.
 - Make one neutral grey master in Layer, then recolour it in code with a dark / mid / light ramp,
   so every variant keeps exactly the same shape.
+
+## Hungry Forge upgrade rule (set with Paul, call of 2026-12-16)
+
+Not in the playable yet. Apply it to the full game design and any future upgrade work.
+
+- Timing upgrades (anything that makes a delay shorter: auto speed, food arrival rate...) cap
+  toward 0, so they cannot be infinite. They go in a separate skill tree (or unlockable cards),
+  where being finite is fine.
+- The bottom upgrade buttons are infinite upgrades tied to gains (the money you get per
+  interaction):
+  1. Fire power.
+  2. Revenue from eating.
+  3. The incoming food, or the Fury: still to confirm (check Paul's Fire GDD).
