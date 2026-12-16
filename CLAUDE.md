@@ -27,6 +27,12 @@ safety gate before building it:
 - Make one neutral grey master in Layer, then recolour it in code with a dark / mid / light ramp,
   so every variant keeps exactly the same shape.
 
+## Hungry Forge game design document
+
+- Before working on Hungry Forge (`hungry-ember/`), read `hungry-ember/GDD.md`.
+- When a design decision changes, update the GDD in the same commit, and add a line to its decision log.
+- Before a long chat ends, update the GDD so the next chat starts from it.
+
 ## Hungry Forge upgrade rule (set with Paul, call of 2026-12-16)
 
 Not in the playable yet. Apply it to the full game design and any future upgrade work.
