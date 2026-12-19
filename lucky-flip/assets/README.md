@@ -7,8 +7,10 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | --- | --- | --- |
 | `background.webp` / `.png` | Battle background, top half (no outlines, so characters pop) | 720×524 |
 | `table.webp` / `.png` | Card table, bottom half | 720×596 |
-| `hero.webp` / `.png` | Hero, one sprite, facing right, feet at the bottom center | 256×256, transparent |
+| `hero.webp` / `.png` | Hero sprite sheet: 3 square frames in a row (idle, attack, hurt), facing right, feet at the bottom center of each frame | 840×280, transparent |
 | `hero_weapon.webp` / `.png` | Sword, pointing up, handle at the bottom (held at `hero.weaponGrip`, drawn behind the fist) | 68×200, transparent |
+| `fx_slash.webp` / `.png` | Sword slash, shown on the monster when the hero hits | 256×256, transparent |
+| `fx_star.webp` / `.png` | Impact star, shown where a hit lands | 200×200, transparent |
 | `monster.webp` / `.png` | Monster, one sprite, facing left, feet at the bottom center | 256×256, transparent |
 | `card_front.webp` / `.png` | Card front, neutral grey master: tinted per number with `ui.numberColors`, number drawn on top | 160×246 |
 | `card_back.webp` / `.png` | Card back (seen during the flip) | 160×232 |
@@ -20,7 +22,7 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `Nunito-VariableFont_wght.ttf` | Font for all game text | — |
 
 All animation (idle breathing, attack lunge, sword swing, hit flash, death) is
-done in code, so the hero and monster only need one image each.
+done in code, so the monster needs one image and the hero one 3-pose sheet.
 
 The easiest way to get a file with the right name: in the game, open 🎨, tap
 **Replace** to try your art, then **Download**. Upload the downloaded files here

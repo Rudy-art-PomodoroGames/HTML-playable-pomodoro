@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 2;
+const BUILD = 3;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -46,10 +46,13 @@ const CONFIG = {
     size: 115,                // drawn height in px
     weaponLength: 0.75,       // × size
     weaponGrip: 0.12,         // where the hand holds the sword, from its bottom (× sword length)
-    handX: 0.34, handY: 0.34, // hand (sword pivot), × size, from the feet (forward / up)
+    handX: 0.3, handY: 0.34,  // hand (sword pivot) in the idle and hurt poses, × size, from the feet (forward / up)
+    attackHandX: 0.44, attackHandY: 0.43, // hand in the attack pose (arm stretched forward)
+    attackPoseFrom: 0.3,      // part of the attack animation where the attack pose shows (0 = start, 1 = end)
+    attackPoseTo: 0.85,
     weaponRest: 40,           // sword angle in degrees (0 = straight up)
-    weaponWindup: -60,
-    weaponSwing: 120,
+    weaponWindup: -15,
+    weaponSwing: 95,
   },
 
   monster: {
@@ -84,6 +87,15 @@ const CONFIG = {
     bigHitRatio: 0.3,         // a hit ≥ this part of max HP shakes the screen
     bannerTime: 1.0,
     gameSpeed: 1,
+  },
+
+  // Hit effects.
+  fx: {
+    slashSize: 150,
+    slashTime: 0.28,
+    starSize: 90,
+    starTime: 0.3,
+    starOnHero: true,
   },
 
   ui: {
@@ -145,6 +157,15 @@ const CONFIG_HELP = {
   'hero.weaponGrip': 'Where the hand holds the sword, measured from the bottom of the sword image, × sword length. 0 = the very bottom (pommel).',
   'hero.handX': 'Hand position (the sword turns around it), forward from the feet, × hero size.',
   'hero.handY': 'Hand position (the sword turns around it), up from the feet, × hero size.',
+  'hero.attackHandX': 'Hand position in the attack pose (arm stretched), forward from the feet, × hero size.',
+  'hero.attackHandY': 'Hand position in the attack pose, up from the feet, × hero size.',
+  'hero.attackPoseFrom': 'When the attack pose starts during the attack animation: 0 = at the start, 0.3 = after the wind-up.',
+  'hero.attackPoseTo': 'When the hero goes back to the idle pose during the attack animation: 1 = at the very end.',
+  'fx.slashSize': 'Sword slash size in px.',
+  'fx.slashTime': 'How long the sword slash shows, in seconds.',
+  'fx.starSize': 'Impact star size in px.',
+  'fx.starTime': 'How long the impact star shows, in seconds.',
+  'fx.starOnHero': 'Also show the impact star when the monster hits the hero.',
   'hero.weaponRest': 'Sword angle when idle, in degrees. 0 = straight up, positive = tilted forward.',
   'hero.weaponWindup': 'Sword angle at the end of the wind-up (before the lunge).',
   'hero.weaponSwing': 'Sword angle at the end of the swing.',
@@ -234,6 +255,7 @@ const state = {
   monster: null,
   charge: null,             // { value, target, popT } number above the hero while cards fly in
   popups: [],
+  fx: [],                   // slash and impact star effects playing
   banner: null,
   timers: [],
   shakeT: 0,
@@ -410,7 +432,16 @@ function heroDefeated() {
 }
 
 function hit(target, dmg) {
-  const A = CONFIG.anim;
+  const A = CONFIG.anim, F = CONFIG.fx;
+  const tx = target.kind === 'hero' ? CONFIG.hero.x : CONFIG.monster.x;
+  const ts = target.kind === 'hero' ? CONFIG.hero.size : CONFIG.monster.size;
+  const cy = GROUND_Y - ts * 0.45;
+  if (target.kind === 'monster') {
+    state.fx.push({ key: 'fx_slash', x: tx, y: cy, size: F.slashSize, t: 0, dur: F.slashTime, rot: (Math.random() - 0.5) * 0.4 });
+    state.fx.push({ key: 'fx_star', x: tx - ts * 0.3, y: cy, size: F.starSize, t: 0, dur: F.starTime, rot: Math.random() * Math.PI });
+  } else if (F.starOnHero) {
+    state.fx.push({ key: 'fx_star', x: tx + ts * 0.2, y: cy, size: F.starSize * 0.8, t: 0, dur: F.starTime, rot: Math.random() * Math.PI });
+  }
   target.hp = Math.max(0, target.hp - dmg);
   target.hitT = A.hitTime;
   if (target.hp <= 0) target.deathT = 0;
@@ -470,6 +501,7 @@ function update(dt) {
   if (state.charge) state.charge.popT = Math.max(0, state.charge.popT - dt);
 
   state.popups = state.popups.filter((p) => (p.t += dt) < A.popupTime);
+  state.fx = state.fx.filter((f) => (f.t += dt) < f.dur);
   if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
   state.shakeT = Math.max(0, state.shakeT - dt);
   state.badgePop = Math.max(0, state.badgePop - dt);
@@ -670,12 +702,16 @@ const ASSETS = [
     draw: (c, w, h) => drawBattleBgShape(c, w, h) },
   { key: 'table', label: 'Card table', size: '720×596 (bottom half)',
     draw: (c, w, h) => drawTableShape(c, w, h) },
-  { key: 'hero', label: 'Hero', size: '256×256, transparent, feet at the bottom center, facing right',
+  { key: 'hero', label: 'Hero (sprite sheet: idle, attack, hurt)', size: '840×280: 3 square frames in a row (idle, attack, hurt), facing right, feet at the bottom center of each frame. A single image also works (no pose change)',
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawHeroShape(c, h * 0.86); } },
   { key: 'hero_weapon', label: 'Hero sword', size: '68×200, transparent, pointing up, handle at the bottom (the hand holds it at hero.weaponGrip)',
     draw: (c, w, h) => { c.translate(w / 2, h); drawSwordShape(c, h); } },
   { key: 'monster', label: 'Monster', size: '256×256, transparent, feet at the bottom center, facing left',
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); } },
+  { key: 'fx_slash', label: 'Sword slash effect', size: '256×256, transparent (shown on the monster when the hero hits)',
+    draw: (c, w, h) => { c.translate(w / 2, h / 2); drawSlashShape(c, w * 0.8); } },
+  { key: 'fx_star', label: 'Impact star effect', size: '200×200, transparent (shown where a hit lands)',
+    draw: (c, w, h) => { c.translate(w / 2, h / 2); drawStarShape(c, w * 0.9); } },
   { key: 'card_front', label: 'Card front (grey master)', size: '160×246, neutral grey: tinted per number with ui.numberColors, number drawn on top',
     draw: (c, w, h) => drawCardFrontShape(c, w, h) },
   { key: 'card_back', label: 'Card back', size: '160×232',
@@ -750,6 +786,12 @@ function actorPose(a, dir) {
     pose.alpha = 1 - Math.min(1, a.deathT / A.deathTime);
     pose.dx += -dir * 20 * k;
   }
+  // Sprite sheet frame: 0 idle, 1 attack, 2 hurt.
+  if (a.hitT > 0 || a.deathT >= 0) pose.frame = 2;
+  else if (a.anim) {
+    const p = a.anim.t / A.attackTime;
+    pose.frame = p >= Hc.attackPoseFrom && p < Hc.attackPoseTo ? 1 : 0;
+  } else pose.frame = 0;
   return pose;
 }
 
@@ -768,12 +810,17 @@ function actorLayer(key, w, h) {
   return { l, c };
 }
 
-function drawSprite(c, key, s, shape) {
+// Frames in a sprite sheet: one row of square frames (840×280 = 3). A single image = 1.
+const frameCount = (img) => Math.max(1, Math.round(img.naturalWidth / img.naturalHeight));
+
+function drawSprite(c, key, s, shape, frame = 0) {
   const img = art(key);
   const size = s * artScale(key);
   if (img) {
-    const h = size, w = h * img.naturalWidth / img.naturalHeight;
-    c.drawImage(img, -w / 2, -h, w, h);
+    const n = frameCount(img);
+    const fw = img.naturalWidth / n, f = Math.min(frame, n - 1);
+    const h = size, w = h * fw / img.naturalHeight;
+    c.drawImage(img, f * fw, 0, fw, img.naturalHeight, -w / 2, -h, w, h);
   } else {
     c.save(); c.scale(artScale(key), artScale(key)); shape(c, s); c.restore();
   }
@@ -791,7 +838,10 @@ function drawActor(a, isHero) {
   if (isHero) {
     // sword first, so the fist covers its grip
     c.save();
-    c.translate(Hc.handX * s, -Hc.handY * s);
+    const sheet = art('hero');
+    const attackPose = pose.frame === 1 && sheet && frameCount(sheet) > 1;
+    const hs = s * artScale('hero');
+    c.translate((attackPose ? Hc.attackHandX : Hc.handX) * hs, -(attackPose ? Hc.attackHandY : Hc.handY) * hs);
     c.rotate((pose.weapon * Math.PI) / 180);
     const L = Hc.weaponLength * s * artScale('hero_weapon');
     c.translate(0, Hc.weaponGrip * L);
@@ -799,7 +849,7 @@ function drawActor(a, isHero) {
     if (img) { const w = L * img.naturalWidth / img.naturalHeight; c.drawImage(img, -w / 2, -L, w, L); }
     else drawSwordShape(c, L);
     c.restore();
-    drawSprite(c, 'hero', s, drawHeroShape);
+    drawSprite(c, 'hero', s, drawHeroShape, pose.frame);
   } else drawSprite(c, 'monster', s, drawMonsterShape);
   if (pose.flash) {
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -918,6 +968,53 @@ function drawFlying() {
   }
 }
 
+// Slash: grows and fades out. Star: pops in, then fades.
+function drawFx() {
+  for (const f of state.fx) {
+    const k = f.t / f.dur;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    if (f.key === 'fx_slash') {
+      const sc = lerp(0.6, 1.1, ease(k));
+      ctx.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
+      ctx.rotate(f.rot); ctx.scale(sc, sc);
+    } else {
+      const sc = k < 0.3 ? lerp(0.2, 1.2, ease(k / 0.3)) : lerp(1.2, 1, (k - 0.3) / 0.7);
+      ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      ctx.rotate(f.rot + k * 0.6); ctx.scale(sc, sc);
+    }
+    const img = art(f.key), z = f.size;
+    if (img) { const h = z * img.naturalHeight / Math.max(img.naturalWidth, img.naturalHeight), w = z * img.naturalWidth / Math.max(img.naturalWidth, img.naturalHeight); ctx.drawImage(img, -w / 2, -h / 2, w, h); }
+    else (f.key === 'fx_slash' ? drawSlashShape : drawStarShape)(ctx, z);
+    ctx.restore();
+  }
+}
+
+function drawSlashShape(c, z) {
+  c.save();
+  c.beginPath();
+  c.arc(-z * 0.25, -z * 0.25, z * 0.6, 0.1, 1.45);
+  c.arc(-z * 0.32, -z * 0.32, z * 0.6, 1.45, 0.1, true);
+  c.closePath();
+  c.fillStyle = '#ffffff'; c.fill();
+  c.lineWidth = 2; c.strokeStyle = '#7fd8ff'; c.stroke();
+  c.restore();
+}
+
+function drawStarShape(c, z) {
+  c.save();
+  c.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = (i % 2 ? 0.22 : 0.5) * z * (i % 4 === 0 ? 1 : 0.85), a = (i / 16) * Math.PI * 2;
+    c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  c.closePath();
+  c.fillStyle = '#ffd23f'; c.fill();
+  c.lineWidth = 3; c.strokeStyle = OUTLINE(); c.stroke();
+  c.fillStyle = '#fffbe6'; c.beginPath(); c.arc(0, 0, z * 0.13, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
 function drawCharge() {
   const ch = state.charge;
   if (!ch) return;
@@ -1029,8 +1126,9 @@ function draw() {
   const bg = art('background');
   if (bg) ctx.drawImage(bg, -10, -10, W + 20, BATTLE_H + 10);
   else { ctx.save(); ctx.translate(-10, -10); drawBattleBgShape(ctx, W + 20, BATTLE_H + 10); ctx.restore(); }
-  drawActor(state.hero, true);
-  drawActor(state.monster, false);
+  // The one attacking is drawn in front.
+  if (state.hero.anim) { drawActor(state.monster, false); drawActor(state.hero, true); }
+  else { drawActor(state.hero, true); drawActor(state.monster, false); }
   if (state.hero.deathT < 0) drawHpBar(state.hero, CONFIG.hero.x, GROUND_Y - CONFIG.hero.size * 1.2 - 22, CONFIG.ui.hpHeroColor);
   if (state.monster.deathT < 0) drawHpBar(state.monster, CONFIG.monster.x, GROUND_Y - CONFIG.monster.size * 1.0 - 26, CONFIG.ui.hpMonsterColor);
   drawPlate('stage_plate', W / 2, 24, 120, drawStagePlateShape);
@@ -1054,6 +1152,7 @@ function draw() {
 
   // Overlays
   drawFlying();
+  drawFx();
   drawCharge();
   for (const p of state.popups) {
     const k = p.t / CONFIG.anim.popupTime;
