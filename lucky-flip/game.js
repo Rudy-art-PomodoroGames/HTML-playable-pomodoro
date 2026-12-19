@@ -1,0 +1,1102 @@
+// Lucky Flip — core gameplay prototype.
+// Flip 7 on mobile: flip number cards, stop before you draw a double.
+// ATTACK banks the cards: the hero hits the monster for (sum of cards ×
+// combo multiplier), then the monster hits back. A double = BUST: save the
+// hand (fake ad) or take a small consolation hit. 7 different numbers =
+// FLIP 7 bonus and an automatic attack.
+
+// Build number, shown in the corner. Bump it together with the ?v= in
+// index.html on every push so phones load the new version.
+const BUILD = 1;
+
+// ---- Tunable values (all in one place) ------------------------------------
+
+const CONFIG = {
+  // Deck (Flip 7 rules): number n has n copies, 0 has zeroCopies.
+  deck: {
+    maxNumber: 12,
+    zeroCopies: 1,
+    showCount: true,         // cards left in the deck, under the cards
+  },
+
+  // Combo multiplier: 1 card = ×1, each extra card adds multPerExtraCard.
+  combo: {
+    multPerExtraCard: 0.25,
+  },
+
+  flip7: {
+    uniqueNeeded: 7,          // different numbers needed for the bonus
+    bonusPoints: 15,          // added to the card sum
+    extraMult: 1.5,           // multiplies the final hit
+  },
+
+  bust: {
+    consolation: 0.1,         // part of the card sum you still hit with after a bust
+  },
+
+  saveHand: {
+    enabled: true,
+    perStage: 1,              // saves allowed per stage
+  },
+
+  hero: {
+    maxHp: 100,
+    healOnStageClear: true,
+    x: 95,                    // feet position
+    size: 110,                // drawn height in px
+    weaponLength: 0.7,        // × size
+    handX: 0.3, handY: 0.42,  // sword pivot, × size, from the feet (forward / up)
+    weaponRest: 25,           // sword angle in degrees (0 = straight up)
+    weaponWindup: -60,
+    weaponSwing: 120,
+  },
+
+  monster: {
+    baseHp: 60,
+    hpGrowthPerStage: 1.25,      // HP × this per stage
+    baseDamage: 12,
+    damageGrowthPerStage: 1.1,   // damage × this per stage
+    x: 265,
+    size: 100,
+    stagesPerWorld: 5,           // 1-1 … 1-5, then 2-1
+  },
+
+  // Single-sprite animation (squash and stretch, lunge, flash, shake).
+  anim: {
+    breathSpeed: 1.3,         // idle breaths per second
+    breathAmount: 0.035,
+    squash: 0.15,             // squash/stretch strength on attacks
+    lunge: 70,                // px the attacker moves forward
+    attackTime: 0.5,
+    hitTime: 0.3,
+    flashTime: 0.1,
+    knockback: 14,
+    hitShake: 4,
+    deathTime: 0.6,
+    spawnTime: 0.35,
+    enemyDelay: 0.3,          // pause before the monster hits back
+    flipTime: 0.28,           // card flip
+    cardFlyTime: 0.32,        // card flying up to the hero
+    cardFlyStagger: 0.09,     // delay between cards
+    popupTime: 0.9,
+    screenShake: 7,           // px on a big hit
+    bigHitRatio: 0.3,         // a hit ≥ this part of max HP shakes the screen
+    bannerTime: 1.0,
+    gameSpeed: 1,
+  },
+
+  ui: {
+    outlineColor: '#1a1a1a',
+    outlineWidth: 0.28,
+    textColor: '#ffffff',
+    flipColor: '#4aa3ff',
+    attackColor: '#ff5a4a',
+    saveColor: '#3fcf6a',
+    hpHeroColor: '#5ee36b',
+    hpMonsterColor: '#ff4f5e',
+    badgeColor: '#ffd23f',
+    flip7Color: '#ffd23f',
+    cardWidth: 40,
+    cardHeight: 58,
+    numberColors: ['#9aa0a6', '#8d6e63', '#ef5350', '#ff9800', '#fbc02d', '#8bc34a', '#26a69a',
+      '#29b6f6', '#3f51b5', '#9c27b0', '#e91e63', '#795548', '#212121'],
+  },
+
+  artScale: { hero: 1, hero_weapon: 1, monster: 1 },
+
+  maxPixelRatio: 2,
+  textWeight: 1000,
+
+  loading: {
+    text: 'Loading...',
+    fontSize: 20,
+    backgroundColor: '#1c2b3a',
+    barColor: '#ffd23f',
+    barWidth: 0.6,
+    barHeight: 18,
+    maxWait: 10,
+  },
+  cheat: {
+    size: 50,
+    doubleTapTime: 0.4,
+  },
+};
+
+// Explanations shown when tapping a setting's name in the ⚙ panel.
+const CONFIG_HELP = {
+  'deck.maxNumber': 'Highest card number. Number n has n copies in the deck (Flip 7 rules), so high numbers come up more. Applies on the next reshuffle (or Restart).',
+  'deck.zeroCopies': 'How many 0 cards are in the deck. A 0 adds no points but counts toward Flip 7. Applies on the next reshuffle (or Restart).',
+  'deck.showCount': 'Show how many cards are left in the deck.',
+  'combo.multPerExtraCard': 'Combo multiplier added by each card after the first. 0.25 means 1 card ×1, 2 cards ×1.25, 3 cards ×1.5, 4 cards ×1.75…',
+  'flip7.uniqueNeeded': 'Different numbers needed for the Flip 7 bonus. Reaching it attacks automatically.',
+  'flip7.bonusPoints': 'Points added to the card sum on a Flip 7 (before the multipliers).',
+  'flip7.extraMult': 'Extra multiplier on a Flip 7 hit, on top of the combo multiplier.',
+  'bust.consolation': 'After a bust (and no save), the hero still hits for the card sum × this, rounded. 0.1 = 10%. 0 = nothing.',
+  'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
+  'saveHand.perStage': 'How many times you can save a hand per stage.',
+  'hero.maxHp': 'Hero HP. Applies on Restart or the next stage.',
+  'hero.healOnStageClear': 'On: the hero is back to full HP at each new stage.',
+  'hero.x': 'Hero position from the left (feet), in px.',
+  'hero.size': 'Hero height in px.',
+  'hero.weaponLength': 'Sword length, × hero size.',
+  'hero.handX': 'Sword pivot, forward from the feet, × hero size.',
+  'hero.handY': 'Sword pivot, up from the feet, × hero size.',
+  'hero.weaponRest': 'Sword angle when idle, in degrees. 0 = straight up, positive = tilted forward.',
+  'hero.weaponWindup': 'Sword angle at the end of the wind-up (before the lunge).',
+  'hero.weaponSwing': 'Sword angle at the end of the swing.',
+  'monster.baseHp': 'Monster HP on stage 1-1.',
+  'monster.hpGrowthPerStage': 'Monster HP is multiplied by this at each stage. 1.25 = +25% per stage.',
+  'monster.baseDamage': 'Damage the monster deals to the hero on stage 1-1, each time it hits back.',
+  'monster.damageGrowthPerStage': 'Monster damage is multiplied by this at each stage.',
+  'monster.x': 'Monster position from the left (feet), in px.',
+  'monster.size': 'Monster height in px.',
+  'monster.stagesPerWorld': 'Stages per world: with 5, the stages go 1-1 to 1-5, then 2-1.',
+  'anim.breathSpeed': 'Idle breathing: breaths per second.',
+  'anim.breathAmount': 'Idle breathing strength (squash and stretch). 0 = still.',
+  'anim.squash': 'Squash and stretch strength on attacks.',
+  'anim.lunge': 'How far (px) the attacker jumps forward.',
+  'anim.attackTime': 'Length of an attack animation, in seconds (wind-up, lunge, return).',
+  'anim.hitTime': 'Length of the "got hit" reaction, in seconds.',
+  'anim.flashTime': 'How long the white flash lasts when hit, in seconds.',
+  'anim.knockback': 'How far (px) a hit pushes back.',
+  'anim.hitShake': 'How much (px) the character shakes when hit.',
+  'anim.deathTime': 'Length of the death fall, in seconds.',
+  'anim.spawnTime': 'Length of the new monster pop-in, in seconds.',
+  'anim.enemyDelay': 'Pause before the monster hits back, in seconds.',
+  'anim.flipTime': 'Length of a card flip, in seconds.',
+  'anim.cardFlyTime': 'Time for one card to fly up to the hero on ATTACK, in seconds.',
+  'anim.cardFlyStagger': 'Delay between two cards flying up, in seconds.',
+  'anim.popupTime': 'How long damage numbers float, in seconds.',
+  'anim.screenShake': 'Screen shake (px) on a big hit.',
+  'anim.bigHitRatio': 'A hit counts as big (screen shake) when it is at least this part of the target\'s max HP.',
+  'anim.bannerTime': 'How long big messages (BUST!, FLIP 7!) stay, in seconds.',
+  'anim.gameSpeed': 'Speed of everything. 2 = twice as fast (handy to test).',
+  'ui.outlineColor': 'Outline color of texts and shapes.',
+  'ui.outlineWidth': 'Text outline thickness, × text size.',
+  'ui.textColor': 'Main text color.',
+  'ui.flipColor': 'FLIP button color (when there is no button art).',
+  'ui.attackColor': 'ATTACK button color (when there is no button art).',
+  'ui.saveColor': 'Save hand button color (when there is no button art).',
+  'ui.hpHeroColor': 'Hero HP bar color.',
+  'ui.hpMonsterColor': 'Monster HP bar color.',
+  'ui.badgeColor': 'Color of the damage preview number.',
+  'ui.flip7Color': 'Color of the filled Flip 7 dots.',
+  'ui.cardWidth': 'Card width in px.',
+  'ui.cardHeight': 'Card height in px.',
+  'ui.numberColors': 'Number color on each card: first = 0, second = 1, and so on.',
+  artScale: 'Size multiplier of each image (same as the Scale slider in 🎨).',
+  'artScale.hero': 'Hero size multiplier (same as 🎨 Scale).',
+  'artScale.hero_weapon': 'Sword size multiplier (same as 🎨 Scale).',
+  'artScale.monster': 'Monster size multiplier (same as 🎨 Scale).',
+  maxPixelRatio: 'How sharp the game draws. 2 = sharp (recommended). 1 = softer but lighter. Applies when the page is resized or reloaded.',
+  textWeight: 'Thickness of all game text. 400 = regular, 700 = bold, up to 1000 (needs a variable font).',
+};
+
+// ---- Setup -----------------------------------------------------------------
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+
+let renderScale = 1;
+function fitCanvas() {
+  const cssW = canvas.getBoundingClientRect().width || W;
+  const ratio = Math.min(window.devicePixelRatio || 1, Math.max(1, CONFIG.maxPixelRatio));
+  renderScale = (cssW * ratio) / W;
+  const pw = Math.round(W * renderScale), ph = Math.round(H * renderScale);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+}
+fitCanvas();
+window.addEventListener('resize', fitCanvas);
+
+// Layout (game space 360×560).
+const BATTLE_H = 262;       // top half: the fight
+const GROUND_Y = 228;       // feet line
+const BADGE_Y = 300;
+const ROW_Y = 378;          // card row center
+const PIPS_Y = 440;
+const BTN_Y = 476, BTN_H = 66;
+
+const state = {
+  stage: 0,                 // 0 = 1-1
+  deck: [],
+  hand: [],                 // cards on the table { n, t, bad, fly }
+  flying: [],               // cards flying up to the hero
+  phase: 'player',          // player | flipping | bust | attacking | enemy | busy
+  saves: 0,                 // saves used this stage
+  hero: null,
+  monster: null,
+  charge: null,             // { value, target, popT } number above the hero while cards fly in
+  popups: [],
+  banner: null,
+  timers: [],
+  shakeT: 0,
+  badgePop: 0,
+  press: null,
+  paused: false,
+  forceBust: false,
+};
+
+const later = (delay, fn) => state.timers.push({ t: delay, fn });
+
+// ---- Rules -----------------------------------------------------------------
+
+function buildDeck() {
+  const d = [];
+  for (let i = 0; i < CONFIG.deck.zeroCopies; i++) d.push(0);
+  for (let n = 1; n <= CONFIG.deck.maxNumber; n++) for (let i = 0; i < n; i++) d.push(n);
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+  return d;
+}
+
+const comboMult = (count) => 1 + CONFIG.combo.multPerExtraCard * Math.max(0, count - 1);
+const handSum = () => state.hand.reduce((s, c) => s + c.n, 0);
+const isFlip7 = () => state.hand.length >= CONFIG.flip7.uniqueNeeded && !state.hand.some((c) => c.bad);
+
+function handDamage() {
+  const n = state.hand.length;
+  if (!n) return 0;
+  if (isFlip7()) return Math.round((handSum() + CONFIG.flip7.bonusPoints) * comboMult(n) * CONFIG.flip7.extraMult);
+  return Math.round(handSum() * comboMult(n));
+}
+
+const monsterMaxHp = (stage) => Math.round(CONFIG.monster.baseHp * Math.pow(CONFIG.monster.hpGrowthPerStage, stage));
+const monsterDamage = (stage) => Math.round(CONFIG.monster.baseDamage * Math.pow(CONFIG.monster.damageGrowthPerStage, stage));
+const stageLabel = () => {
+  const per = Math.max(1, Math.round(CONFIG.monster.stagesPerWorld));
+  return `${Math.floor(state.stage / per) + 1}-${(state.stage % per) + 1}`;
+};
+
+function makeActor(kind, hp) {
+  return { kind, hp, maxHp: hp, shownHp: hp, anim: null, hitT: 0, deathT: -1, spawnT: 0, time: Math.random() * 3 };
+}
+
+function spawnMonster() {
+  state.monster = makeActor('monster', monsterMaxHp(state.stage));
+  state.monster.spawnT = CONFIG.anim.spawnTime;
+}
+
+function restart() {
+  state.stage = 0;
+  state.hero = makeActor('hero', CONFIG.hero.maxHp);
+  state.deck = buildDeck();
+  resetRound();
+  spawnMonster();
+  state.saves = 0;
+  state.popups = []; state.timers = []; state.banner = null; state.charge = null;
+  state.phase = 'player';
+}
+
+function resetRound() { state.hand = []; state.flying = []; }
+
+function flip() {
+  if (state.phase !== 'player') return;
+  if (!state.deck.length) state.deck = buildDeck();
+  let n = state.deck.pop();
+  if (state.forceBust && state.hand.length) { n = state.hand[0].n; state.forceBust = false; }
+  const card = { n, t: 0, bad: false };
+  state.hand.push(card);
+  state.phase = 'flipping';
+  later(CONFIG.anim.flipTime, () => {
+    state.badgePop = 0.18;
+    const twin = state.hand.find((c) => c !== card && c.n === n);
+    if (twin) {
+      card.bad = true; twin.bad = true;
+      state.phase = 'bust';
+      state.bustReady = false;
+      showBanner('BUST!', CONFIG.ui.attackColor);
+      later(0.45, () => { state.bustReady = true; });
+    } else if (state.hand.length >= CONFIG.flip7.uniqueNeeded) {
+      showBanner('FLIP 7!', CONFIG.ui.flip7Color);
+      state.phase = 'busy';
+      later(0.7, () => attack(handDamage()));
+    } else state.phase = 'player';
+  });
+}
+
+function canSave() {
+  return CONFIG.saveHand.enabled && state.saves < CONFIG.saveHand.perStage;
+}
+
+function saveHand() {
+  state.saves++;
+  const card = state.hand.pop();     // the double goes away
+  state.hand.forEach((c) => { c.bad = false; });
+  state.popups.push({ x: W / 2, y: ROW_Y - 40, text: 'SAVED!', color: CONFIG.ui.saveColor, size: 26, t: 0 });
+  state.discard = { n: card.n, t: 0 };
+  state.banner = null;
+  state.phase = 'player';
+}
+
+function skipBust() {
+  const dmg = Math.round(handSum() * CONFIG.bust.consolation);
+  state.banner = null;
+  if (dmg > 0) attack(dmg, true);
+  else { resetRound(); state.phase = 'busy'; later(CONFIG.anim.enemyDelay, enemyTurn); }
+}
+
+// ATTACK: the cards fly up to the hero one by one, the number above him
+// grows, then he lunges and hits for `dmg`.
+function attack(dmg, consolation = false) {
+  if (!state.hand.length) return;
+  state.phase = 'attacking';
+  const A = CONFIG.anim;
+  const hx = CONFIG.hero.x, hy = GROUND_Y - CONFIG.hero.size * 1.2 - 52;
+  const sum = handSum();
+  state.charge = { value: 0, target: dmg, sum, consolation, popT: 0, mult: false };
+  const cards = state.hand;
+  const pos = cardPositions(cards.length);
+  cards.forEach((c, i) => {
+    state.flying.push({ n: c.n, bad: c.bad, x0: pos[i], y0: ROW_Y, x1: hx, y1: hy, t: -i * A.cardFlyStagger });
+  });
+  state.hand = [];
+  const allIn = (cards.length - 1) * A.cardFlyStagger + A.cardFlyTime;
+  // Multiplier stamp, then the hit.
+  later(allIn + 0.12, () => {
+    state.charge.value = dmg; state.charge.mult = true; state.charge.popT = 0.25;
+  });
+  later(allIn + 0.45, () => {
+    startAttack(state.hero, state.monster, () => {
+      hit(state.monster, dmg);
+      state.charge = null;
+    }, () => {
+      if (state.monster.hp <= 0) stageClear();
+      else later(A.enemyDelay, enemyTurn);
+    });
+  });
+}
+
+function enemyTurn() {
+  state.phase = 'enemy';
+  startAttack(state.monster, state.hero, () => hit(state.hero, monsterDamage(state.stage)), () => {
+    if (state.hero.hp <= 0) heroDefeated();
+    else state.phase = 'player';
+  });
+}
+
+function stageClear() {
+  state.phase = 'busy';
+  later(CONFIG.anim.deathTime + 0.2, () => {
+    showBanner('STAGE CLEAR', CONFIG.ui.saveColor);
+    later(0.6, () => {
+      state.stage++;
+      state.saves = 0;
+      if (CONFIG.hero.healOnStageClear) { state.hero.maxHp = CONFIG.hero.maxHp; state.hero.hp = state.hero.maxHp; }
+      spawnMonster();
+      state.phase = 'player';
+    });
+  });
+}
+
+function heroDefeated() {
+  state.phase = 'busy';
+  later(CONFIG.anim.deathTime + 0.2, () => {
+    showBanner('DEFEATED', CONFIG.ui.attackColor);
+    later(0.9, () => {           // retry the same stage
+      state.hero = makeActor('hero', CONFIG.hero.maxHp);
+      state.hero.spawnT = CONFIG.anim.spawnTime;
+      spawnMonster();
+      resetRound();
+      state.saves = 0;
+      state.phase = 'player';
+    });
+  });
+}
+
+function hit(target, dmg) {
+  const A = CONFIG.anim;
+  target.hp = Math.max(0, target.hp - dmg);
+  target.hitT = A.hitTime;
+  if (target.hp <= 0) target.deathT = 0;
+  const x = target.kind === 'hero' ? CONFIG.hero.x : CONFIG.monster.x;
+  const size = target.kind === 'hero' ? CONFIG.hero.size : CONFIG.monster.size;
+  const big = dmg >= target.maxHp * A.bigHitRatio;
+  state.popups.push({ x, y: GROUND_Y - size * 0.9, text: `-${dmg}`, color: target.kind === 'hero' ? '#ff6b6b' : '#ffffff', size: big ? 34 : 24, t: 0 });
+  if (big) state.shakeT = 0.25;
+}
+
+function startAttack(attacker, target, onImpact, onDone) {
+  attacker.anim = { t: 0, onImpact, onDone, impacted: false };
+}
+
+function showBanner(text, color) { state.banner = { text, color, t: 0 }; }
+
+// ---- Update ----------------------------------------------------------------
+
+function update(dt) {
+  if (state.paused) return;
+  dt *= Math.max(0.1, CONFIG.anim.gameSpeed);
+  const A = CONFIG.anim;
+
+  for (const tm of state.timers.slice()) {
+    tm.t -= dt;
+    if (tm.t <= 0) { state.timers.splice(state.timers.indexOf(tm), 1); tm.fn(); }
+  }
+
+  for (const a of [state.hero, state.monster]) {
+    a.time += dt;
+    a.hitT = Math.max(0, a.hitT - dt);
+    a.spawnT = Math.max(0, a.spawnT - dt);
+    if (a.deathT >= 0) a.deathT += dt;
+    a.shownHp += (a.hp - a.shownHp) * Math.min(1, dt * 8);
+    if (a.anim) {
+      a.anim.t += dt;
+      const p = a.anim.t / A.attackTime;
+      if (!a.anim.impacted && p >= 0.5) { a.anim.impacted = true; a.anim.onImpact(); }
+      if (p >= 1) { const done = a.anim.onDone; a.anim = null; done(); }
+    }
+  }
+
+  for (const c of state.hand) c.t += dt;
+  if (state.discard && (state.discard.t += dt) > 0.5) state.discard = null;
+
+  for (const f of state.flying.slice()) {
+    f.t += dt;
+    if (f.t >= A.cardFlyTime) {
+      state.flying.splice(state.flying.indexOf(f), 1);
+      if (state.charge && !state.charge.mult) {
+        state.charge.value += state.charge.consolation ? 0 : f.n;
+        if (state.charge.consolation) state.charge.value = state.charge.target;
+        state.charge.popT = 0.15;
+      }
+    }
+  }
+  if (state.charge) state.charge.popT = Math.max(0, state.charge.popT - dt);
+
+  state.popups = state.popups.filter((p) => (p.t += dt) < A.popupTime);
+  if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
+  state.shakeT = Math.max(0, state.shakeT - dt);
+  state.badgePop = Math.max(0, state.badgePop - dt);
+}
+
+// ---- Input -----------------------------------------------------------------
+
+function toCanvas(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(W, ((e.clientX - rect.left) * W) / rect.width)),
+    y: Math.max(0, Math.min(H, ((e.clientY - rect.top) * H) / rect.height)),
+  };
+}
+
+const inRect = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+function buttonRects() {
+  return {
+    flip: { x: 16, y: BTN_Y, w: 158, h: BTN_H },
+    attack: { x: 186, y: BTN_Y, w: 158, h: BTN_H },
+    save: { x: 50, y: 428, w: 260, h: 62 },
+    skip: { x: 105, y: 502, w: 150, h: 44 },
+  };
+}
+
+let lastCheatTap = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const p = toCanvas(e);
+  if (p.x < CONFIG.cheat.size && p.y < CONFIG.cheat.size) {
+    const now = performance.now() / 1000;
+    if (now - lastCheatTap < CONFIG.cheat.doubleTapTime) { lastCheatTap = 0; document.body.classList.toggle('tools-on'); }
+    else lastCheatTap = now;
+    return;
+  }
+  if (isLoading() || state.paused) return;
+  const r = buttonRects();
+  if (state.phase === 'bust') {
+    if (!state.bustReady) return;
+    if (canSave() && inRect(p, r.save)) { state.press = { key: 'save', t: 0.12 }; saveHand(); }
+    else if (inRect(p, r.skip)) { state.press = { key: 'skip', t: 0.12 }; skipBust(); }
+    return;
+  }
+  if (inRect(p, r.flip)) { state.press = { key: 'flip', t: 0.12 }; flip(); }
+  else if (inRect(p, r.attack) && state.phase === 'player' && state.hand.length) {
+    state.press = { key: 'attack', t: 0.12 }; attack(handDamage());
+  }
+});
+
+// ---- Shapes (placeholder art; each one is also an asset fallback) ----------
+
+const gameFont = () => (window.AssetPanel ? AssetPanel.fontStack : 'system-ui, sans-serif');
+const OUTLINE = () => CONFIG.ui.outlineColor;
+
+function roundRectPath(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+// Knight, feet at (0,0), height s.
+function drawHeroShape(c, s) {
+  c.save();
+  c.lineWidth = s * 0.035; c.lineJoin = 'round'; c.strokeStyle = OUTLINE();
+  // legs
+  c.fillStyle = '#3b4a6b';
+  roundRectPath(c, -s * 0.18, -s * 0.28, s * 0.14, s * 0.28, s * 0.04); c.fill(); c.stroke();
+  roundRectPath(c, s * 0.04, -s * 0.28, s * 0.14, s * 0.28, s * 0.04); c.fill(); c.stroke();
+  // body
+  c.fillStyle = '#4aa3ff';
+  roundRectPath(c, -s * 0.25, -s * 0.62, s * 0.5, s * 0.4, s * 0.1); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.3)';
+  roundRectPath(c, -s * 0.19, -s * 0.58, s * 0.2, s * 0.1, s * 0.05); c.fill();
+  // belt
+  c.fillStyle = '#8d5a2b'; c.fillRect(-s * 0.25, -s * 0.33, s * 0.5, s * 0.06);
+  c.strokeRect(-s * 0.25, -s * 0.33, s * 0.5, s * 0.06);
+  // head / helmet
+  c.fillStyle = '#c9d3df';
+  c.beginPath(); c.arc(0, -s * 0.78, s * 0.2, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#2a2f3a';
+  roundRectPath(c, -s * 0.02, -s * 0.83, s * 0.2, s * 0.07, s * 0.03); c.fill();
+  c.fillStyle = '#ff5a4a';
+  c.beginPath(); c.ellipse(-s * 0.02, -s * 1.0, s * 0.05, s * 0.09, -0.3, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.restore();
+}
+
+// Sword, pivot (handle) at (0,0), pointing up, length L.
+function drawSwordShape(c, L) {
+  c.save();
+  c.lineWidth = Math.max(2, L * 0.04); c.lineJoin = 'round'; c.strokeStyle = OUTLINE();
+  c.fillStyle = '#8d5a2b';
+  roundRectPath(c, -L * 0.04, -L * 0.18, L * 0.08, L * 0.22, L * 0.03); c.fill(); c.stroke();
+  c.fillStyle = '#ffd23f';
+  roundRectPath(c, -L * 0.14, -L * 0.22, L * 0.28, L * 0.06, L * 0.03); c.fill(); c.stroke();
+  c.fillStyle = '#e8eef5';
+  c.beginPath();
+  c.moveTo(-L * 0.06, -L * 0.22); c.lineTo(-L * 0.06, -L * 0.9); c.lineTo(0, -L); c.lineTo(L * 0.06, -L * 0.9); c.lineTo(L * 0.06, -L * 0.22);
+  c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
+
+// Slime, feet at (0,0), height s.
+function drawMonsterShape(c, s) {
+  c.save();
+  c.lineWidth = s * 0.035; c.lineJoin = 'round'; c.strokeStyle = OUTLINE();
+  c.fillStyle = '#7ad04a';
+  c.beginPath();
+  c.moveTo(-s * 0.5, 0);
+  c.bezierCurveTo(-s * 0.55, -s * 0.6, -s * 0.25, -s * 0.95, 0, -s * 0.95);
+  c.bezierCurveTo(s * 0.25, -s * 0.95, s * 0.55, -s * 0.6, s * 0.5, 0);
+  c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.35)';
+  c.beginPath(); c.ellipse(-s * 0.2, -s * 0.7, s * 0.08, s * 0.12, -0.5, 0, Math.PI * 2); c.fill();
+  // eyes (looking left, at the hero)
+  for (const ex of [-s * 0.22, s * 0.05]) {
+    c.fillStyle = '#fff';
+    c.beginPath(); c.ellipse(ex, -s * 0.52, s * 0.1, s * 0.13, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = OUTLINE();
+    c.beginPath(); c.arc(ex - s * 0.035, -s * 0.5, s * 0.05, 0, Math.PI * 2); c.fill();
+  }
+  c.beginPath(); c.moveTo(-s * 0.2, -s * 0.28); c.quadraticCurveTo(-s * 0.08, -s * 0.2, s * 0.04, -s * 0.28); c.stroke();
+  c.restore();
+}
+
+function drawCardFrontShape(c, w, h) {
+  c.save();
+  c.fillStyle = '#fffaf0'; c.strokeStyle = OUTLINE(); c.lineWidth = Math.max(2, w * 0.06);
+  roundRectPath(c, 0, 0, w, h, w * 0.16); c.fill(); c.stroke();
+  c.restore();
+}
+
+function drawCardBackShape(c, w, h) {
+  c.save();
+  c.fillStyle = '#7b4bd6'; c.strokeStyle = OUTLINE(); c.lineWidth = Math.max(2, w * 0.06);
+  roundRectPath(c, 0, 0, w, h, w * 0.16); c.fill(); c.stroke();
+  c.fillStyle = '#ffd23f';
+  c.font = `${CONFIG.textWeight} ${Math.round(h * 0.42)}px ${gameFont()}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('7', w / 2, h / 2 + h * 0.03);
+  c.restore();
+}
+
+function drawBattleBgShape(c, w, h) {
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#6fb7d8'); g.addColorStop(0.75, '#a9d6dc');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#5c9e6e';
+  c.beginPath(); c.ellipse(w * 0.2, h * 0.88, w * 0.45, h * 0.2, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(w * 0.85, h * 0.9, w * 0.4, h * 0.18, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#6aa85a'; c.fillRect(0, h * (GROUND_Y / BATTLE_H), w, h);
+}
+
+function drawTableShape(c, w, h) {
+  c.fillStyle = '#1f5a44'; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 0, w, h * 0.03);
+}
+
+function drawButtonShape(c, x, y, w, h, color) {
+  const r = h * 0.3;
+  c.save();
+  c.fillStyle = 'rgba(0,0,0,0.4)';
+  roundRectPath(c, x, y + 5, w, h, r); c.fill();
+  c.fillStyle = color;
+  roundRectPath(c, x, y, w, h, r); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.28)';
+  roundRectPath(c, x + 6, y + 4, w - 12, h * 0.36, r * 0.7); c.fill();
+  c.lineWidth = 3; c.strokeStyle = OUTLINE();
+  roundRectPath(c, x, y, w, h, r); c.stroke();
+  c.restore();
+}
+
+// ---- Assets ------------------------------------------------------------------
+
+const ASSETS = [
+  { key: 'background', label: 'Battle background', size: '720×524 (top half, no outlines)',
+    draw: (c, w, h) => drawBattleBgShape(c, w, h) },
+  { key: 'table', label: 'Card table', size: '720×596 (bottom half)',
+    draw: (c, w, h) => drawTableShape(c, w, h) },
+  { key: 'hero', label: 'Hero', size: '256×256, transparent, feet at the bottom center, facing right',
+    draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawHeroShape(c, h * 0.86); } },
+  { key: 'hero_weapon', label: 'Hero sword', size: '64×192, transparent, pointing up, handle at the bottom center (pivot)',
+    draw: (c, w, h) => { c.translate(w / 2, h); drawSwordShape(c, h); } },
+  { key: 'monster', label: 'Monster', size: '256×256, transparent, feet at the bottom center, facing left',
+    draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); } },
+  { key: 'card_front', label: 'Card front', size: '160×232 (the number is drawn on top)',
+    draw: (c, w, h) => drawCardFrontShape(c, w, h) },
+  { key: 'card_back', label: 'Card back', size: '160×232',
+    draw: (c, w, h) => drawCardBackShape(c, w, h) },
+  { key: 'button_flip', label: 'FLIP button', size: '632×264 (text drawn on top)',
+    draw: (c, w, h) => drawButtonShape(c, 2, 2, w - 4, h - 10, CONFIG.ui.flipColor) },
+  { key: 'button_attack', label: 'ATTACK button', size: '632×264 (text drawn on top)',
+    draw: (c, w, h) => drawButtonShape(c, 2, 2, w - 4, h - 10, CONFIG.ui.attackColor) },
+  { key: 'button_save', label: 'Save hand button', size: '1040×248 (text drawn on top)',
+    draw: (c, w, h) => drawButtonShape(c, 2, 2, w - 4, h - 10, CONFIG.ui.saveColor) },
+];
+
+const art = (key) => (window.AssetPanel ? AssetPanel.image(key) : null);
+const artScale = (key) => (key in CONFIG.artScale ? Math.max(0, CONFIG.artScale[key]) : 1);
+
+// ---- Render ----------------------------------------------------------------
+
+function outlinedText(text, x, y, { size = 16, color = CONFIG.ui.textColor, align = 'left', baseline = 'middle', width, c = ctx } = {}) {
+  c.font = `${CONFIG.textWeight} ${size}px ${gameFont()}`;
+  c.textAlign = align; c.textBaseline = baseline; c.lineJoin = 'round';
+  c.lineWidth = width != null ? width : Math.max(2, size * CONFIG.ui.outlineWidth);
+  c.strokeStyle = CONFIG.ui.outlineColor;
+  c.strokeText(text, x, y);
+  c.fillStyle = color;
+  c.fillText(text, x, y);
+  c.textBaseline = 'alphabetic';
+}
+
+const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+const easeInOut = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// Pose of an actor this frame: offset, squash/stretch, sword angle, flash…
+function actorPose(a, dir) {
+  const A = CONFIG.anim, Hc = CONFIG.hero;
+  const breath = Math.sin(a.time * Math.PI * 2 * A.breathSpeed) * A.breathAmount;
+  const pose = { dx: 0, dy: 0, sx: 1 - breath, sy: 1 + breath, rot: 0, alpha: 1, flash: 0, weapon: Hc.weaponRest };
+  if (a.anim) {
+    const p = a.anim.t / A.attackTime, q = A.squash;
+    if (p < 0.35) {
+      const k = easeInOut(p / 0.35);
+      pose.dx = -12 * dir * k; pose.sx = 1 + q * k; pose.sy = 1 - q * k;
+      pose.weapon = lerp(Hc.weaponRest, Hc.weaponWindup, k);
+    } else if (p < 0.55) {
+      const k = ease((p - 0.35) / 0.2);
+      pose.dx = lerp(-12 * dir, A.lunge * dir, k); pose.sx = lerp(1 + q, 1 - q, k); pose.sy = lerp(1 - q, 1 + q, k);
+      pose.weapon = lerp(Hc.weaponWindup, Hc.weaponSwing, k);
+    } else {
+      const k = easeInOut((p - 0.55) / 0.45);
+      pose.dx = A.lunge * dir * (1 - k); pose.sx = lerp(1 - q, 1, k); pose.sy = lerp(1 + q, 1, k);
+      pose.weapon = lerp(Hc.weaponSwing, Hc.weaponRest, k);
+    }
+  }
+  if (a.hitT > 0) {
+    const k = a.hitT / A.hitTime;
+    pose.dx += -dir * A.knockback * k + (Math.random() * 2 - 1) * A.hitShake * k;
+    pose.sx *= 1 + 0.12 * k; pose.sy *= 1 - 0.12 * k;
+    if (A.hitTime - a.hitT < A.flashTime) pose.flash = 1;
+  }
+  if (a.spawnT > 0) {
+    const k = 1 - a.spawnT / A.spawnTime;
+    const s = k < 0.7 ? ease(k / 0.7) * 1.15 : lerp(1.15, 1, (k - 0.7) / 0.3);
+    pose.sx *= s; pose.sy *= s;
+  }
+  if (a.deathT >= 0) {
+    const k = ease(a.deathT / A.deathTime);
+    pose.rot = -dir * (Math.PI / 2) * k;
+    pose.alpha = 1 - Math.min(1, a.deathT / A.deathTime);
+    pose.dx += -dir * 20 * k;
+  }
+  return pose;
+}
+
+// Each actor is drawn into its own small canvas first, so the white hit
+// flash covers only its shape (sword included).
+const actorCanvas = {};
+function actorLayer(key, w, h) {
+  let l = actorCanvas[key];
+  if (!l) { l = document.createElement('canvas'); actorCanvas[key] = l; }
+  const pw = Math.ceil(w * renderScale), ph = Math.ceil(h * renderScale);
+  if (l.width !== pw || l.height !== ph) { l.width = pw; l.height = ph; }
+  const c = l.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, pw, ph);
+  c.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  return { l, c };
+}
+
+function drawSprite(c, key, s, shape) {
+  const img = art(key);
+  const size = s * artScale(key);
+  if (img) {
+    const h = size, w = h * img.naturalWidth / img.naturalHeight;
+    c.drawImage(img, -w / 2, -h, w, h);
+  } else {
+    c.save(); c.scale(artScale(key), artScale(key)); shape(c, s); c.restore();
+  }
+}
+
+function drawActor(a, isHero) {
+  if (a.deathT >= CONFIG.anim.deathTime) return;
+  const Hc = CONFIG.hero;
+  const s = isHero ? Hc.size : CONFIG.monster.size;
+  const dir = isHero ? 1 : -1;
+  const pose = actorPose(a, dir);
+  const LW = s * 2.6, LH = s * 2.2, fx = LW / 2, fy = LH * 0.92;
+  const { l, c } = actorLayer(isHero ? 'hero' : 'monster', LW, LH);
+  c.translate(fx, fy);
+  if (isHero) {
+    drawSprite(c, 'hero', s, drawHeroShape);
+    // sword
+    c.save();
+    c.translate(Hc.handX * s, -Hc.handY * s);
+    c.rotate((pose.weapon * Math.PI) / 180);
+    const L = Hc.weaponLength * s * artScale('hero_weapon');
+    const img = art('hero_weapon');
+    if (img) { const w = L * img.naturalWidth / img.naturalHeight; c.drawImage(img, -w / 2, -L, w, L); }
+    else drawSwordShape(c, L);
+    c.restore();
+  } else drawSprite(c, 'monster', s, drawMonsterShape);
+  if (pose.flash) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.fillRect(0, 0, l.width, l.height);
+    c.globalCompositeOperation = 'source-over';
+  }
+  // shadow
+  const x = (isHero ? Hc.x : CONFIG.monster.x) + pose.dx;
+  ctx.save();
+  ctx.globalAlpha = 0.25 * pose.alpha;
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(x, GROUND_Y, s * 0.32 * pose.sx, s * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = pose.alpha;
+  ctx.translate(x, GROUND_Y + pose.dy);
+  ctx.rotate(pose.rot);
+  ctx.scale(pose.sx, pose.sy);
+  ctx.drawImage(l, -fx, -fy, LW, LH);
+  ctx.restore();
+}
+
+function drawHpBar(a, x, y, color) {
+  const w = 96, h = 14;
+  ctx.save();
+  roundRectPath(ctx, x - w / 2, y, w, h, h / 2); ctx.fillStyle = CONFIG.ui.outlineColor; ctx.fill();
+  const k = Math.max(0, a.shownHp / a.maxHp);
+  if (k > 0.01) { roundRectPath(ctx, x - w / 2 + 2, y + 2, (w - 4) * k, h - 4, (h - 4) / 2); ctx.fillStyle = color; ctx.fill(); }
+  ctx.restore();
+  outlinedText(`${Math.ceil(a.hp)}`, x, y + h / 2 + 1, { size: 11, align: 'center', width: 3 });
+}
+
+function cardPositions(count) {
+  const cw = CONFIG.ui.cardWidth;
+  const gap = Math.min(6, (W - 20 - count * cw) / Math.max(1, count - 1));
+  const total = count * cw + (count - 1) * gap;
+  const start = W / 2 - total / 2 + cw / 2;
+  return Array.from({ length: count }, (_, i) => start + i * (cw + gap));
+}
+
+function drawCard(n, cx, cy, { scaleX = 1, scale = 1, faceUp = true, bad = false, alpha = 1, rot = 0 } = {}) {
+  const w = CONFIG.ui.cardWidth, h = CONFIG.ui.cardHeight;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.scale(scaleX * scale, scale);
+  const key = faceUp ? 'card_front' : 'card_back';
+  const img = art(key);
+  if (img) ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  else { ctx.translate(-w / 2, -h / 2); (faceUp ? drawCardFrontShape : drawCardBackShape)(ctx, w, h); ctx.translate(w / 2, h / 2); }
+  if (faceUp) {
+    const col = CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#222';
+    outlinedText(String(n), 0, 2, { size: Math.round(h * 0.5), align: 'center', color: col, width: 4 });
+  }
+  if (bad) {
+    ctx.strokeStyle = '#ff2b2b'; ctx.lineWidth = 4;
+    roundRectPath(ctx, -w / 2 - 2, -h / 2 - 2, w + 4, h + 4, w * 0.18); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawHand() {
+  const A = CONFIG.anim;
+  const pos = cardPositions(state.hand.length);
+  state.hand.forEach((c, i) => {
+    const p = Math.min(1, c.t / A.flipTime);
+    let scaleX = Math.abs(Math.cos(p * Math.PI));
+    const faceUp = p >= 0.5;
+    const drop = (1 - ease(p)) * -26;
+    const after = c.t - A.flipTime;
+    const pop = after > 0 && after < 0.15 ? 1 + 0.18 * Math.sin((after / 0.15) * Math.PI) : 1;
+    const shake = c.bad && state.phase === 'bust' ? Math.sin(c.t * 60) * 2.5 : 0;
+    drawCard(c.n, pos[i] + shake, ROW_Y + drop, { scaleX: Math.max(0.05, scaleX), scale: pop, faceUp, bad: c.bad });
+  });
+  if (state.discard) {
+    const k = state.discard.t / 0.5;
+    drawCard(state.discard.n, W / 2 + k * 160, ROW_Y - k * 80, { alpha: 1 - k, rot: k * 2, bad: true });
+  }
+}
+
+function drawFlying() {
+  const A = CONFIG.anim;
+  for (const f of state.flying) {
+    if (f.t < 0) { drawCard(f.n, f.x0, f.y0, { bad: f.bad }); continue; }
+    const k = easeInOut(f.t / A.cardFlyTime);
+    const x = lerp(f.x0, f.x1, k), y = lerp(f.y0, f.y1, k) - Math.sin(k * Math.PI) * 60;
+    drawCard(f.n, x, y, { scale: lerp(1, 0.45, k), rot: k * 6, bad: f.bad, alpha: f.bad ? 0.7 : 1 });
+  }
+}
+
+function drawCharge() {
+  const ch = state.charge;
+  if (!ch) return;
+  const x = CONFIG.hero.x, y = GROUND_Y - CONFIG.hero.size * 1.2 - 52; // above the HP bar
+  const pop = 1 + (ch.popT > 0 ? 0.35 * (ch.popT / 0.25) : 0);
+  const color = ch.mult ? CONFIG.ui.badgeColor : '#ffffff';
+  outlinedText(String(ch.value), x, y, { size: Math.round(30 * pop), align: 'center', color });
+}
+
+function drawBadge() {
+  const n = state.hand.length;
+  const visible = state.phase === 'player' || state.phase === 'flipping' || state.phase === 'bust' || (state.phase === 'busy' && n);
+  if (!visible) return;
+  const settled = state.hand.filter((c) => c.t >= CONFIG.anim.flipTime);
+  const sum = settled.reduce((s, c) => s + c.n, 0);
+  const pop = 1 + (state.badgePop > 0 ? 0.25 * (state.badgePop / 0.18) : 0);
+  if (!settled.length) {
+    outlinedText('FLIP a card!', W / 2, BADGE_Y, { size: 20, align: 'center' });
+    return;
+  }
+  if (state.phase === 'bust') {
+    const c = Math.round(sum * CONFIG.bust.consolation);
+    outlinedText(`${sum} lost`, W / 2, BADGE_Y, { size: 26, align: 'center', color: '#ff6b6b' });
+    return;
+  }
+  const mult = comboMult(settled.length);
+  const f7 = settled.length >= CONFIG.flip7.uniqueNeeded;
+  const dmg = f7 ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
+  outlinedText(String(dmg), W / 2, BADGE_Y - 4, { size: Math.round(34 * pop), align: 'center', color: CONFIG.ui.badgeColor });
+  const detail = f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
+  outlinedText(detail, W / 2, BADGE_Y + 24, { size: 13, align: 'center', width: 3 });
+}
+
+function drawPips() {
+  const need = Math.max(1, Math.round(CONFIG.flip7.uniqueNeeded));
+  const have = new Set(state.hand.filter((c) => !c.bad && c.t >= CONFIG.anim.flipTime).map((c) => c.n)).size;
+  const r = 7, gap = 22, total = (need - 1) * gap;
+  const x0 = W / 2 - total / 2 - 26;
+  outlinedText('FLIP 7', x0 - 18, PIPS_Y, { size: 13, align: 'right', width: 3 });
+  for (let i = 0; i < need; i++) {
+    ctx.beginPath(); ctx.arc(x0 + i * gap, PIPS_Y, r, 0, Math.PI * 2);
+    ctx.fillStyle = i < have ? CONFIG.ui.flip7Color : 'rgba(0,0,0,0.35)';
+    ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  }
+  if (CONFIG.deck.showCount) outlinedText(`Deck ${state.deck.length}`, x0 + total + 18, PIPS_Y, { size: 12, width: 3 });
+}
+
+function drawButton(key, r, label, enabled, sub) {
+  const pressed = state.press && state.press.key === key;
+  const img = art(`button_${key}`);
+  ctx.save();
+  ctx.globalAlpha = enabled ? 1 : 0.45;
+  const k = pressed ? 0.94 : 1;
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(k, k); ctx.translate(-r.w / 2, -r.h / 2);
+  const color = key === 'flip' ? CONFIG.ui.flipColor : key === 'attack' ? CONFIG.ui.attackColor : key === 'save' ? CONFIG.ui.saveColor : '#6b7280';
+  if (img) ctx.drawImage(img, 0, 0, r.w, r.h);
+  else drawButtonShape(ctx, 0, 0, r.w, r.h, color);
+  if (sub) {
+    outlinedText(label, r.w / 2, r.h * 0.4, { size: Math.round(r.h * 0.36), align: 'center' });
+    outlinedText(sub, r.w / 2, r.h * 0.76, { size: Math.round(r.h * 0.2), align: 'center', width: 3 });
+  } else outlinedText(label, r.w / 2, r.h / 2, { size: Math.round(Math.min(26, r.h * 0.42)), align: 'center' });
+  ctx.restore();
+}
+
+function drawBustOverlay() {
+  if (state.phase !== 'bust' || !state.bustReady) return;
+  const r = buttonRects();
+  const top = ROW_Y + CONFIG.ui.cardHeight / 2 + 8;   // below the cards, hides FLIP / ATTACK
+  ctx.fillStyle = 'rgba(10,20,16,0.85)';
+  ctx.fillRect(-10, top, W + 20, H - top + 10);
+  if (canSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
+  const c = Math.round(handSum() * CONFIG.bust.consolation);
+  drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
+}
+
+function drawBanner() {
+  const b = state.banner;
+  if (!b) return;
+  const k = Math.min(1, b.t / 0.18);
+  const s = k < 1 ? lerp(2, 1, ease(k)) : 1;
+  ctx.save();
+  ctx.translate(W / 2, 62);
+  ctx.scale(s, s);
+  ctx.globalAlpha = Math.min(1, k * 2);
+  outlinedText(b.text, 0, 0, { size: 40, align: 'center', color: b.color, width: 9 });
+  ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  let sx = 0, sy = 0;
+  if (state.shakeT > 0) {
+    const a = CONFIG.anim.screenShake * (state.shakeT / 0.25);
+    sx = (Math.random() * 2 - 1) * a; sy = (Math.random() * 2 - 1) * a;
+  }
+  ctx.translate(sx, sy);
+
+  // Top: battle
+  const bg = art('background');
+  if (bg) ctx.drawImage(bg, -10, -10, W + 20, BATTLE_H + 10);
+  else { ctx.save(); ctx.translate(-10, -10); drawBattleBgShape(ctx, W + 20, BATTLE_H + 10); ctx.restore(); }
+  drawActor(state.hero, true);
+  drawActor(state.monster, false);
+  if (state.hero.deathT < 0) drawHpBar(state.hero, CONFIG.hero.x, GROUND_Y - CONFIG.hero.size * 1.2 - 22, CONFIG.ui.hpHeroColor);
+  if (state.monster.deathT < 0) drawHpBar(state.monster, CONFIG.monster.x, GROUND_Y - CONFIG.monster.size * 1.0 - 26, CONFIG.ui.hpMonsterColor);
+  outlinedText(`Stage ${stageLabel()}`, W - 12, 22, { size: 16, align: 'right' });
+  const turn = state.phase === 'enemy' ? 'Monster turn' : '';
+  if (turn) outlinedText(turn, W - 12, 44, { size: 12, align: 'right', width: 3, color: '#ffb3b3' });
+
+  // Bottom: card table
+  const table = art('table');
+  if (table) ctx.drawImage(table, -10, BATTLE_H, W + 20, H - BATTLE_H + 10);
+  else { ctx.save(); ctx.translate(-10, BATTLE_H); drawTableShape(ctx, W + 20, H - BATTLE_H + 10); ctx.restore(); }
+  ctx.fillStyle = CONFIG.ui.outlineColor; ctx.fillRect(-10, BATTLE_H - 2, W + 20, 4);
+
+  drawBadge();
+  drawHand();
+  drawPips();
+  const r = buttonRects();
+  const ready = state.phase === 'player';
+  drawButton('flip', r.flip, 'FLIP', ready);
+  drawButton('attack', r.attack, 'ATTACK', ready && state.hand.length > 0);
+  drawBustOverlay();
+
+  // Overlays
+  drawFlying();
+  drawCharge();
+  for (const p of state.popups) {
+    const k = p.t / CONFIG.anim.popupTime;
+    ctx.save(); ctx.globalAlpha = 1 - Math.max(0, k - 0.6) / 0.4;
+    const s = k < 0.12 ? lerp(1.6, 1, k / 0.12) : 1;
+    outlinedText(p.text, p.x, p.y - ease(k) * 40, { size: Math.round(p.size * s), align: 'center', color: p.color });
+    ctx.restore();
+  }
+  drawBanner();
+
+  ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  if (document.body.classList.contains('tools-on')) outlinedText(`build ${BUILD}`, W / 2, 54, { size: 9, align: 'center', width: 2 });
+}
+
+// ---- Loop ------------------------------------------------------------------
+
+let loadTime = 0;
+let loadShown = 0;
+function isLoading() {
+  return !!window.AssetPanel && !AssetPanel.ready && loadTime < CONFIG.loading.maxWait;
+}
+function drawLoading() {
+  const L = CONFIG.loading;
+  ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  ctx.fillStyle = L.backgroundColor;
+  ctx.fillRect(0, 0, W, H);
+  const target = AssetPanel.progress ? AssetPanel.progress() : 0;
+  loadShown += (target - loadShown) * 0.25;
+  const bw = W * L.barWidth, bh = L.barHeight, bx = (W - bw) / 2, by = H / 2;
+  outlinedText(L.text, W / 2, by - 24, { size: L.fontSize, align: 'center' });
+  roundRectPath(ctx, bx, by, bw, bh, bh / 2);
+  ctx.fillStyle = CONFIG.ui.outlineColor; ctx.fill();
+  const pad = 3;
+  if (loadShown > 0.01) {
+    roundRectPath(ctx, bx + pad, by + pad, Math.max(bh - pad * 2, (bw - pad * 2) * loadShown), bh - pad * 2, (bh - pad * 2) / 2);
+    ctx.fillStyle = L.barColor; ctx.fill();
+  }
+}
+
+let last = performance.now();
+function frame() {
+  const now = performance.now();
+  const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
+  last = now;
+  if (isLoading()) { loadTime += dt; drawLoading(); requestAnimationFrame(frame); return; }
+  update(dt);
+  if (state.press && (state.press.t -= dt) <= 0) state.press = null;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+if (window.SettingsPanel) {
+  SettingsPanel.init({
+    config: CONFIG,
+    storageKey: 'lucky-flip.config',
+    help: CONFIG_HELP,
+    mount: canvas.parentElement,
+    onRestart: restart,
+    onToggle: (open) => { state.paused = open; },
+    hide: ['cheat', 'loading'],
+  });
+}
+
+if (window.CheatPanel) {
+  CheatPanel.init({
+    mount: canvas.parentElement,
+    onToggle: (open) => { state.paused = open; },
+    cheats: [
+      { label: 'Kill monster', onClick: () => { if (state.phase === 'player') { hit(state.monster, state.monster.hp); state.phase = 'busy'; stageClear(); } } },
+      { label: 'Heal hero', onClick: () => { state.hero.hp = state.hero.maxHp; } },
+      { label: 'Next flip = bust', onClick: () => { state.forceBust = true; } },
+    ],
+  });
+}
+
+if (window.AssetPanel) {
+  AssetPanel.init({
+    storageKey: 'lucky-flip.assets',
+    basePath: 'assets/',
+    mount: canvas.parentElement,
+    uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/lucky-flip/assets',
+    images: ASSETS,
+    scale: {
+      min: 0.2, max: 3, step: 0.05,
+      has: (key) => key in CONFIG.artScale,
+      get: (key) => CONFIG.artScale[key],
+      set: (key, v) => { CONFIG.artScale[key] = v; if (window.SettingsPanel) SettingsPanel.save(); },
+    },
+    font: {
+      family: 'GameFont', fallback: 'system-ui, sans-serif',
+      files: ['Nunito-VariableFont_wght.ttf'],
+      weight: {
+        min: 200, max: 1000, step: 50,
+        get: () => CONFIG.textWeight,
+        set: (v) => { CONFIG.textWeight = v; if (window.SettingsPanel) SettingsPanel.save(); },
+      },
+    },
+    onFontChange: (stack) => document.documentElement.style.setProperty('--game-font', stack),
+    onToggle: (open) => { state.paused = open; },
+  });
+}
+
+restart();
+window.game = state;
+window.CONFIG = CONFIG;
+requestAnimationFrame(frame);
