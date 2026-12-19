@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 10;
+const BUILD = 11;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -49,6 +49,16 @@ const CONFIG = {
     costResetsEachStage: true,// the save price goes back to saveCost at each new stage
     coinFlyCount: 8,          // coins flying to the counter when you win
     coinFlyTime: 0.55,
+  },
+
+  // Auto battle: flips until the hand has stopAt cards, then attacks.
+  // On a bust it always takes the weak hit (never pays coins, never shows an ad).
+  auto: {
+    unlockStage: 4,           // 0 = 1-1, 4 = 1-5
+    stopAt: 4,                // default "stop at N cards" (the player changes it with ▲ ▼)
+    maxStop: 7,
+    thinkTime: 0.45,          // pause between two auto actions, in seconds
+    bustWait: 1.0,            // how long the bust screen stays before auto takes the hit
   },
 
   saveHand: {
@@ -179,7 +189,12 @@ const CONFIG = {
 const CONFIG_HELP = {
   'deck.maxNumber': 'Highest card number. Number n has n copies in the deck (Flip 7 rules), so high numbers come up more. Applies on the next reshuffle (or Restart).',
   'deck.zeroCopies': 'How many 0 cards are in the deck. A 0 adds no points but counts toward Flip 7. Applies on the next reshuffle (or Restart).',
-  'deck.showCount': 'Show how many cards are left in the deck.',
+  'deck.showCount': 'Show how many cards are left in the deck (left of the Flip 7 bar).',
+  'auto.unlockStage': 'Stage where the AUTO button unlocks. 0 = 1-1, 4 = 1-5. Before that it shows a padlock.',
+  'auto.stopAt': 'Default number of cards auto battle flips before it attacks. The player changes it with the ▲ ▼ under the AUTO button.',
+  'auto.maxStop': 'Highest "stop at" the player can pick.',
+  'auto.thinkTime': 'Pause between two auto actions (flip, attack), in seconds.',
+  'auto.bustWait': 'After a bust in auto, how long the bust screen stays before the weak hit, in seconds. The player can still tap SAVE HAND in that time.',
   'combo.multPerExtraCard': 'Combo multiplier added by each card after the first. 0.25 means 1 card ×1, 2 cards ×1.25, 3 cards ×1.5, 4 cards ×1.75…',
   'flip7.uniqueNeeded': 'Different numbers needed for the Flip 7 bonus. Reaching it attacks automatically.',
   'flip7.bonusPoints': 'Points added to the card sum on a Flip 7 (before the multipliers).',
@@ -333,6 +348,9 @@ const state = {
   press: null,
   paused: false,
   forceBust: false,
+  auto: false,              // auto battle on
+  autoStop: 4,              // stop at N cards
+  autoT: 0,
 };
 
 const later = (delay, fn) => state.timers.push({ t: delay, fn });
@@ -387,6 +405,7 @@ function restart() {
   state.saves = 0;
   state.coins = state.coinsShown = CONFIG.economy.startCoins;
   state.coinSaves = 0; state.coinFly = [];
+  state.auto = false; state.autoStop = CONFIG.auto.stopAt;
   state.popups = []; state.timers = []; state.banner = null; state.charge = null;
   state.phase = 'player';
   saveProgress();
@@ -407,6 +426,8 @@ function saveProgress() {
       saves: state.saves,
       coins: state.coins,
       coinSaves: state.coinSaves,
+      auto: state.auto,
+      autoStop: state.autoStop,
       hand: state.hand.map((c) => c.n),
       deck: state.deck,
     }));
@@ -429,6 +450,8 @@ function loadProgress() {
   state.saves = p.saves || 0;
   state.coins = state.coinsShown = p.coins || 0;
   state.coinSaves = p.coinSaves || 0;
+  state.auto = !!p.auto;
+  state.autoStop = p.autoStop || CONFIG.auto.stopAt;
   state.coinFly = [];
   state.deck = Array.isArray(p.deck) && p.deck.length ? p.deck : buildDeck();
   resetRound();
@@ -675,6 +698,7 @@ function update(dt) {
   if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
   state.shakeT = Math.max(0, state.shakeT - dt);
   if (state.phase === 'player' && state.prevPhase !== 'player') saveProgress();
+  updateAuto(dt);
   state.coinPop = Math.max(0, state.coinPop - dt);
   for (const c of state.coinFly.slice()) {
     c.t += dt;
@@ -702,6 +726,26 @@ function update(dt) {
   state.sparks = state.sparks.filter((p) => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; return (p.t += dt) < p.dur; });
 }
 
+// ---- Auto battle -----------------------------------------------------------
+
+const autoUnlocked = () => state.stage >= CONFIG.auto.unlockStage;
+const stageName = (i) => {
+  const per = Math.max(1, Math.round(CONFIG.monster.stagesPerWorld));
+  return `${Math.floor(i / per) + 1}-${(i % per) + 1}`;
+};
+
+function updateAuto(dt) {
+  if (!state.auto || !autoUnlocked()) return;
+  if (state.phase !== state.prevPhase) state.autoT = state.phase === 'bust' ? CONFIG.auto.bustWait : CONFIG.auto.thinkTime;
+  if (state.phase === 'bust') {
+    if (state.bustReady && (state.autoT -= dt) <= 0) skipBust();
+  } else if (state.phase === 'player' && (state.autoT -= dt) <= 0) {
+    state.autoT = CONFIG.auto.thinkTime;
+    if (state.hand.length >= Math.min(state.autoStop, CONFIG.flip7.uniqueNeeded)) attack(handDamage());
+    else flip();
+  }
+}
+
 // ---- Input -----------------------------------------------------------------
 
 function toCanvas(e) {
@@ -720,6 +764,9 @@ function buttonRects() {
     attack: { x: 186, y: BTN_Y, w: 158, h: BTN_H },
     save: { x: 50, y: 428, w: 260, h: 62 },
     skip: { x: 105, y: 502, w: 150, h: 44 },
+    auto: { x: 308, y: 412, w: 40, h: 36 },        // round AUTO button (right of the Flip 7 bar)
+    stopDown: { x: 300, y: 448, w: 22, h: 26 },     // ▼ 4 ▲ under it
+    stopUp: { x: 334, y: 448, w: 22, h: 26 },
   };
 }
 
@@ -735,12 +782,21 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (isLoading() || state.paused) return;
   const r = buttonRects();
+  if (autoUnlocked()) {
+    if (inRect(p, r.auto)) { state.press = { key: 'auto', t: 0.12 }; state.auto = !state.auto; state.autoT = CONFIG.auto.thinkTime; saveProgress(); return; }
+    if (state.phase !== 'bust') {
+      const max = Math.max(1, Math.min(CONFIG.auto.maxStop, CONFIG.flip7.uniqueNeeded));
+      if (inRect(p, r.stopDown)) { state.autoStop = Math.max(1, state.autoStop - 1); saveProgress(); return; }
+      if (inRect(p, r.stopUp)) { state.autoStop = Math.min(max, state.autoStop + 1); saveProgress(); return; }
+    }
+  }
   if (state.phase === 'bust') {
     if (!state.bustReady) return;
     if (canSave() && inRect(p, r.save)) { state.press = { key: 'save', t: 0.12 }; saveHand(); }
     else if (inRect(p, r.skip)) { state.press = { key: 'skip', t: 0.12 }; skipBust(); }
     return;
   }
+  if (state.auto && autoUnlocked()) return;   // auto plays: FLIP / ATTACK are off
   if (inRect(p, r.flip)) { state.press = { key: 'flip', t: 0.12 }; flip(); }
   else if (inRect(p, r.attack) && state.phase === 'player' && state.hand.length) {
     state.press = { key: 'attack', t: 0.12 }; attack(handDamage());
@@ -1373,7 +1429,7 @@ function drawPips() {
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.lineWidth = 3; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
   outlinedText(`${have}/${need}`, W / 2, PIPS_Y + 1, { size: 14, align: 'center', width: 3.5 });
-  if (CONFIG.deck.showCount) outlinedText(`Deck ${state.deck.length}`, bx + bw + 8, PIPS_Y, { size: 11, width: 3 });
+  if (CONFIG.deck.showCount) outlinedText(`Deck ${state.deck.length}`, bx - 8, PIPS_Y, { size: 11, width: 3, align: 'right' });
 }
 
 // A plate image (score badge, stage plate) centered on (x, y), width w.
@@ -1437,6 +1493,48 @@ function drawBustOverlay() {
   const c = bustHit(), full = bustFullHit();   // real hit vs the hit you had before the double
   if (c > 0 && full > c) drawButton('skip', r.skip, `Hit for|${c}`, true, null, String(full));
   else drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
+}
+
+// Round AUTO button + "▼ N ▲" stop-at picker. Padlock + unlock stage before it unlocks.
+function drawAutoButton() {
+  const r = buttonRects(), b = r.auto;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, rad = 17;
+  const unlocked = autoUnlocked(), on = state.auto && unlocked;
+  const pressed = state.press && state.press.key === 'auto';
+  ctx.save();
+  ctx.translate(cx, cy); if (pressed) ctx.scale(0.9, 0.9);
+  if (on) {   // glow
+    const g = ctx.createRadialGradient(0, 0, rad * 0.6, 0, 0, rad * 1.7);
+    g.addColorStop(0, 'rgba(255,224,102,0.8)'); g.addColorStop(1, 'rgba(255,224,102,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rad * 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2);
+  ctx.fillStyle = !unlocked ? '#5d6270' : on ? '#ffb020' : '#3a7bd5'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  if (!unlocked) {   // padlock
+    ctx.fillStyle = '#d9dce3'; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, -3, 5, Math.PI, 0); ctx.lineWidth = 3; ctx.strokeStyle = '#d9dce3'; ctx.stroke();
+    roundRectPath(ctx, -7, -3, 14, 11, 2); ctx.fillStyle = '#d9dce3'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  } else {
+    if (on) {   // turning arrows ring
+      ctx.save(); ctx.rotate(performance.now() / 600);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(0, 0, rad - 4, i * Math.PI, i * Math.PI + 2.2); ctx.stroke(); }
+      ctx.restore();
+    }
+    outlinedText('AUTO', 0, 1, { size: 10, align: 'center', width: 3 });
+  }
+  ctx.restore();
+  if (!unlocked) {
+    outlinedText(stageName(CONFIG.auto.unlockStage), cx, r.stopDown.y + 13, { size: 11, align: 'center', width: 3, color: '#c9ccd6' });
+    return;
+  }
+  if (state.phase === 'bust') return;
+  const y = r.stopDown.y + 13;
+  outlinedText('▼', r.stopDown.x + r.stopDown.w / 2, y, { size: 11, align: 'center', width: 3 });
+  outlinedText(String(state.autoStop), cx, y, { size: 15, align: 'center', color: '#ffe066' });
+  outlinedText('▲', r.stopUp.x + r.stopUp.w / 2, y, { size: 11, align: 'center', width: 3 });
 }
 
 function drawCoinIcon(x, y, r) {
@@ -1516,10 +1614,11 @@ function draw() {
   drawHand();
   drawPips();
   const r = buttonRects();
-  const ready = state.phase === 'player';
+  const ready = state.phase === 'player' && !(state.auto && autoUnlocked());
   drawButton('flip', r.flip, 'FLIP', ready);
   drawButton('attack', r.attack, 'ATTACK', ready && state.hand.length > 0);
   drawBustOverlay();
+  drawAutoButton();
 
   // Overlays
   drawFlying();
@@ -1598,6 +1697,7 @@ if (window.CheatPanel) {
       { label: 'Kill monster', onClick: () => { if (state.phase === 'player') { hit(state.monster, state.monster.hp); state.phase = 'busy'; stageClear(); } } },
       { label: 'Heal hero', onClick: () => { state.hero.hp = state.hero.maxHp; } },
       { label: 'Next flip = bust', onClick: () => { state.forceBust = true; } },
+      { label: 'Unlock AUTO (go to its stage)', onClick: () => { if (state.phase === 'player' && state.stage < CONFIG.auto.unlockStage) { state.stage = CONFIG.auto.unlockStage; spawnMonster(); resetRound(); } } },
       { label: '+100 coins', onClick: () => { state.coins += 100; state.coinsShown = state.coins; } },
       { label: 'Reset progress (back to 1-1)', onClick: () => { clearProgress(); restart(); } },
     ],
