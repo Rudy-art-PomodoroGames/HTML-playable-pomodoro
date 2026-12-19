@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 6;
+const BUILD = 7;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -39,9 +39,21 @@ const CONFIG = {
     save: true,
   },
 
+  // Coins: won by beating monsters, spent to save a hand after a bust.
+  economy: {
+    startCoins: 0,
+    coinsPerWin: 10,          // coins for beating the stage 1-1 monster
+    coinsGrowthPerStage: 1.15,// coin reward × this per stage
+    saveCost: 10,             // first save of a stage
+    saveCostMult: 2,          // each save in the same stage costs × this (10, 20, 40…)
+    costResetsEachStage: true,// the save price goes back to saveCost at each new stage
+    coinFlyCount: 8,          // coins flying to the counter when you win
+    coinFlyTime: 0.55,
+  },
+
   saveHand: {
     enabled: true,
-    perStage: 1,              // saves allowed per stage
+    adPerStage: 1,            // ad saves per stage, offered only when you can't pay with coins
   },
 
   hero: {
@@ -112,16 +124,10 @@ const CONFIG = {
 
   // Hit effects.
   fx: {
-    slashSize: 180,
-    slashTime: 0.32,
     starSize: 90,
     starTime: 0.45,
     starOnHero: true,
-    procedural: true,          // On: slash and star drawn and animated in code. Off: the images from 🎨
-    slashThickness: 0.24,      // × slashSize
-    slashSweep: 115,           // degrees of arc the slash covers
-    slashColor: '#ffffff',
-    slashEdgeColor: '#8fe3ff',
+    procedural: true,          // On: impact star drawn and animated in code. Off: the image from 🎨
     starSpikes: 9,
     starColor: '#ffd23f',
     starCoreColor: '#fff8d0',
@@ -181,7 +187,15 @@ const CONFIG_HELP = {
   'bust.consolation': 'After a bust (and no save), the hero still hits for the card sum × this, rounded. 0.1 = 10%. 0 = nothing.',
   'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
   'progress.save': 'On: the run (stage, hero and monster HP, cards on the table, deck) is saved in this browser and comes back after a reload. Restart (⚙) starts a new run from 1-1.',
-  'saveHand.perStage': 'How many times you can save a hand per stage.',
+  'saveHand.adPerStage': 'How many times per stage you can save a hand by watching an ad. The ad is only offered when you do not have enough coins.',
+  'economy.startCoins': 'Coins at the start of a new run. Applies on Restart.',
+  'economy.coinsPerWin': 'Coins for beating the monster of stage 1-1.',
+  'economy.coinsGrowthPerStage': 'Coin reward is multiplied by this at each stage. 1.15 = +15% per stage.',
+  'economy.saveCost': 'Price in coins of the first hand save of a stage.',
+  'economy.saveCostMult': 'Each hand save in the same stage costs this many times the previous one. 2 = 10, 20, 40, 80…',
+  'economy.costResetsEachStage': 'On: the save price goes back to saveCost at each new stage. Off: it keeps growing for the whole run.',
+  'economy.coinFlyCount': 'How many coins fly from the monster to the counter when you win.',
+  'economy.coinFlyTime': 'Flight time of each coin, in seconds.',
   'hero.maxHp': 'Hero HP. Applies on Restart or the next stage.',
   'hero.healOnStageClear': 'On: the hero is back to full HP at each new stage.',
   'hero.x': 'Hero position from the left (feet), in px.',
@@ -205,16 +219,10 @@ const CONFIG_HELP = {
   'juice.sparks': 'Sparks bursting out of the badge when an orb lands.',
   'juice.sparkSpeed': 'Spark speed in px per second.',
   'juice.sparkTime': 'How long the sparks last, in seconds.',
-  'fx.slashSize': 'Sword slash size in px.',
-  'fx.slashTime': 'How long the sword slash shows, in seconds.',
   'fx.starSize': 'Impact star size in px.',
   'fx.starTime': 'How long the impact star shows, in seconds.',
   'fx.starOnHero': 'Also show the impact star when the monster hits the hero.',
-  'fx.procedural': 'On: the slash and the impact star are drawn and animated in code (they sweep, pop and break apart). Off: the fx_slash and fx_star images from 🎨 (scale and fade only).',
-  'fx.slashThickness': 'Procedural slash: thickness in its middle, × slash size.',
-  'fx.slashSweep': 'Procedural slash: how much of a circle it covers, in degrees.',
-  'fx.slashColor': 'Procedural slash: main color.',
-  'fx.slashEdgeColor': 'Procedural slash: color of its inner edge.',
+  'fx.procedural': 'On: the impact star is drawn and animated in code (pops, then breaks apart). Off: the fx_star image from 🎨 (scale and fade only).',
   'fx.starSpikes': 'Procedural impact star: number of spikes (random lengths each hit).',
   'fx.starColor': 'Procedural impact star: outer color.',
   'fx.starCoreColor': 'Procedural impact star: center color.',
@@ -305,12 +313,17 @@ const state = {
   hand: [],                 // cards on the table { n, t, bad, fly }
   flying: [],               // cards flying up to the hero
   phase: 'player',          // player | flipping | bust | attacking | enemy | busy
-  saves: 0,                 // saves used this stage
+  saves: 0,                 // ad saves used this stage
+  coins: 0,
+  coinSaves: 0,              // paid saves (sets the price)
+  coinsShown: 0,             // counter value (goes up as coins land)
+  coinPop: 0,
+  coinFly: [],               // coins flying to the counter
   hero: null,
   monster: null,
   charge: null,             // { value, target, popT } number above the hero while cards fly in
   popups: [],
-  fx: [],                   // slash and impact star effects playing
+  fx: [],                   // impact star effects playing
   banner: null,
   timers: [],
   shakeT: 0,
@@ -368,6 +381,8 @@ function restart() {
   resetRound();
   spawnMonster();
   state.saves = 0;
+  state.coins = state.coinsShown = CONFIG.economy.startCoins;
+  state.coinSaves = 0; state.coinFly = [];
   state.popups = []; state.timers = []; state.banner = null; state.charge = null;
   state.phase = 'player';
   saveProgress();
@@ -386,6 +401,8 @@ function saveProgress() {
       heroHp: state.hero.hp,
       monsterHp: state.monster.hp,
       saves: state.saves,
+      coins: state.coins,
+      coinSaves: state.coinSaves,
       hand: state.hand.map((c) => c.n),
       deck: state.deck,
     }));
@@ -406,6 +423,9 @@ function loadProgress() {
   spawnMonster();
   state.monster.hp = state.monster.shownHp = Math.max(1, Math.min(state.monster.maxHp, p.monsterHp));
   state.saves = p.saves || 0;
+  state.coins = state.coinsShown = p.coins || 0;
+  state.coinSaves = p.coinSaves || 0;
+  state.coinFly = [];
   state.deck = Array.isArray(p.deck) && p.deck.length ? p.deck : buildDeck();
   resetRound();
   state.hand = (p.hand || []).map((n) => ({ n, t: 9, bad: false, scored: true }));
@@ -463,12 +483,34 @@ function orbLanded(o) {
   }
 }
 
-function canSave() {
-  return CONFIG.saveHand.enabled && state.saves < CONFIG.saveHand.perStage;
+// Coins burst out of the beaten monster and fly to the counter; each one adds its share.
+const COIN_HUD = { x: 22, y: 24 };
+function dropCoins(total) {
+  state.coins += total;                 // counted now (saved), shown as they land
+  const E = CONFIG.economy, n = Math.max(1, Math.min(total, Math.round(E.coinFlyCount)));
+  const x0 = CONFIG.monster.x, y0 = GROUND_Y - CONFIG.monster.size * 0.5;
+  for (let i = 0; i < n; i++) {
+    const share = Math.floor(total / n) + (i < total % n ? 1 : 0);
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    const t0 = -i * 0.06 - 0.2;
+    state.coinFly.push({ value: share, x0, y0, bx: x0 + Math.cos(a) * 55, by: y0 + Math.sin(a) * 45, t: t0, t0, spin: Math.random() * 6 });
+  }
 }
 
+const saveCost = () => Math.round(CONFIG.economy.saveCost * Math.pow(CONFIG.economy.saveCostMult, state.coinSaves));
+const canPaySave = () => CONFIG.saveHand.enabled && state.coins >= saveCost();
+// The ad is the fallback: only when coins can't pay.
+const canAdSave = () => CONFIG.saveHand.enabled && !canPaySave() && state.saves < CONFIG.saveHand.adPerStage;
+const canSave = () => canPaySave() || canAdSave();
+const coinReward = (stage) => Math.round(CONFIG.economy.coinsPerWin * Math.pow(CONFIG.economy.coinsGrowthPerStage, stage));
+
 function saveHand() {
-  state.saves++;
+  if (canPaySave()) {
+    const cost = saveCost();
+    state.coins -= cost; state.coinsShown = state.coins; state.coinPop = 0.25;
+    state.coinSaves++;
+    state.popups.push({ x: 60, y: 44, text: `-${cost}`, color: '#ffd23f', size: 18, t: 0 });
+  } else state.saves++;
   const card = state.hand.pop();     // the double goes away
   state.hand.forEach((c) => { c.bad = false; });
   state.popups.push({ x: W / 2, y: ROW_Y - 40, text: 'SAVED!', color: CONFIG.ui.saveColor, size: 26, t: 0 });
@@ -527,11 +569,13 @@ function enemyTurn() {
 
 function stageClear() {
   state.phase = 'busy';
+  dropCoins(coinReward(state.stage));
   later(CONFIG.anim.deathTime + 0.2, () => {
     showBanner('STAGE CLEAR', CONFIG.ui.saveColor);
     later(0.6, () => {
       state.stage++;
       state.saves = 0;
+      if (CONFIG.economy.costResetsEachStage) state.coinSaves = 0;
       if (CONFIG.hero.healOnStageClear) { state.hero.maxHp = CONFIG.hero.maxHp; state.hero.hp = state.hero.maxHp; }
       spawnMonster();
       state.phase = 'player';
@@ -560,7 +604,6 @@ function hit(target, dmg) {
   const ts = target.kind === 'hero' ? CONFIG.hero.size : CONFIG.monster.size;
   const cy = GROUND_Y - ts * 0.45;
   if (target.kind === 'monster') {
-    state.fx.push({ key: 'fx_slash', x: tx, y: cy, size: F.slashSize, t: 0, dur: F.slashTime, rot: (Math.random() - 0.5) * 0.4 });
     state.fx.push(makeStar(tx - ts * 0.3, cy, F.starSize));
   } else if (F.starOnHero) {
     state.fx.push(makeStar(tx + ts * 0.2, cy, F.starSize * 0.8));
@@ -628,6 +671,16 @@ function update(dt) {
   if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
   state.shakeT = Math.max(0, state.shakeT - dt);
   if (state.phase === 'player' && state.prevPhase !== 'player') saveProgress();
+  state.coinPop = Math.max(0, state.coinPop - dt);
+  for (const c of state.coinFly.slice()) {
+    c.t += dt;
+    if (c.t >= CONFIG.economy.coinFlyTime) {
+      state.coinFly.splice(state.coinFly.indexOf(c), 1);
+      state.coinsShown = Math.min(state.coins, state.coinsShown + c.value);
+      state.coinPop = 0.2;
+    }
+  }
+  if (!state.coinFly.length) state.coinsShown = state.coins;
   state.prevPhase = state.phase;
   state.badgePop = Math.max(0, state.badgePop - dt);
   const J = CONFIG.juice;
@@ -803,6 +856,16 @@ function drawTableShape(c, w, h) {
   c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 0, w, h * 0.03);
 }
 
+function drawCoinShape(c, w, h) {
+  c.save();
+  c.translate(w / 2, h / 2);
+  const r = Math.min(w, h) / 2 - 2;
+  c.lineWidth = Math.max(2, r * 0.14); c.strokeStyle = OUTLINE();
+  c.fillStyle = '#ffc21a'; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#ffe066'; c.beginPath(); c.arc(0, 0, r * 0.66, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
 function drawScoreBadgeShape(c, w, h) {
   c.save();
   c.lineWidth = 3; c.strokeStyle = OUTLINE();
@@ -846,14 +909,14 @@ const ASSETS = [
     draw: (c, w, h) => { c.translate(w / 2, h); drawSwordShape(c, h); } },
   { key: 'monster', label: 'Monster', size: '256×256, transparent, feet at the bottom center, facing left',
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); } },
-  { key: 'fx_slash', label: 'Sword slash effect', size: '256×256, transparent (shown on the monster when the hero hits)',
-    draw: (c, w, h) => { c.translate(w / 2, h / 2); drawSlashShape(c, w * 0.8); } },
   { key: 'fx_star', label: 'Impact star effect', size: '200×200, transparent (shown where a hit lands)',
     draw: (c, w, h) => { c.translate(w / 2, h / 2); drawStarShape(c, w * 0.9); } },
   { key: 'card_front', label: 'Card front (grey master)', size: '160×246, neutral grey: tinted per number with ui.numberColors, number drawn on top',
     draw: (c, w, h) => drawCardFrontShape(c, w, h) },
   { key: 'card_back', label: 'Card back', size: '160×232',
     draw: (c, w, h) => drawCardBackShape(c, w, h) },
+  { key: 'coin', label: 'Coin', size: '128×128, transparent (counter, flying coins)',
+    draw: (c, w, h) => drawCoinShape(c, w, h) },
   { key: 'score_badge', label: 'Score badge', size: '440×138 (gold plate behind the damage preview, number drawn on top)',
     draw: (c, w, h) => drawScoreBadgeShape(c, w, h * 0.5) },
   { key: 'stage_plate', label: 'Stage plate', size: '320×101 (behind the stage number, top center)',
@@ -1135,7 +1198,7 @@ function drawOrbs() {
   }
 }
 
-// Slash: grows and fades out. Star: pops in, then fades.
+// Impact star: pops in, then fades.
 // Impact star with its random look (spike lengths, shards, speed lines) picked once per hit.
 function makeStar(x, y, size) {
   const F = CONFIG.fx;
@@ -1150,40 +1213,6 @@ function makeStar(x, y, size) {
     lines: Array.from({ length: nl }, (_, i) => ({
       a: (i / nl) * Math.PI * 2 + (Math.random() - 0.5) * 0.4, len: 0.18 + Math.random() * 0.15 })),
   };
-}
-
-// Procedural slash: a crescent that sweeps from its tail to its head (thick in the
-// middle, sharp at both ends), then the tail catches up and it vanishes.
-function drawProcSlash(f, k) {
-  const F = CONFIG.fx, R = f.size * 0.5;
-  const sweep = (F.slashSweep * Math.PI) / 180;
-  // Circle center up-right of the hit: the arc runs from up-left, dips through the hit, ends right.
-  const a0 = Math.PI * 0.9;
-  const head = a0 - sweep * ease(Math.min(1, k / 0.45));
-  const tail = a0 - sweep * easeInOut(Math.max(0, (k - 0.2) / 0.8));
-  if (tail - head < 0.02) return;
-  const th = F.slashThickness * f.size * (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5 * 0.6);
-  const cx = R * 0.25, cy = -R * 0.75;
-  const N = 28;
-  const band = (wMul, rOff) => {
-    ctx.beginPath();
-    for (let i = 0; i <= N; i++) {
-      const u = i / N, a = lerp(tail, head, u);
-      ctx.lineTo(cx + Math.cos(a) * (R + rOff), cy + Math.sin(a) * (R + rOff));
-    }
-    for (let i = N; i >= 0; i--) {
-      const u = i / N, a = lerp(tail, head, u);
-      const w = th * wMul * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 0.9);   // sharper at the head
-      ctx.lineTo(cx + Math.cos(a) * (R + rOff - w), cy + Math.sin(a) * (R + rOff - w));
-    }
-    ctx.closePath();
-  };
-  ctx.lineJoin = 'round';
-  band(1, 0);
-  ctx.fillStyle = F.slashColor; ctx.fill();
-  ctx.lineWidth = F.outlineWidth; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
-  band(0.38, -th * 0.62);                              // colored inner edge
-  ctx.fillStyle = F.slashEdgeColor; ctx.fill();
 }
 
 // Procedural impact star: pops in with overshoot, spikes thin out, then it breaks
@@ -1251,8 +1280,7 @@ function drawFx() {
       const k = f.t / f.dur;
       ctx.save();
       ctx.translate(f.x, f.y);
-      if (f.key === 'fx_slash') { ctx.rotate(f.rot + 0.35); drawProcSlash(f, k); }
-      else drawProcStar(f, k);
+      drawProcStar(f, k);
       ctx.restore();
     }
     return;
@@ -1261,31 +1289,16 @@ function drawFx() {
     const k = f.t / f.dur;
     ctx.save();
     ctx.translate(f.x, f.y);
-    if (f.key === 'fx_slash') {
-      const sc = lerp(0.6, 1.1, ease(k));
-      ctx.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
-      ctx.rotate(f.rot); ctx.scale(sc, sc);
-    } else {
+    {
       const sc = k < 0.3 ? lerp(0.2, 1.2, ease(k / 0.3)) : lerp(1.2, 1, (k - 0.3) / 0.7);
       ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
       ctx.rotate(f.rot + k * 0.6); ctx.scale(sc, sc);
     }
     const img = art(f.key), z = f.size;
     if (img) { const h = z * img.naturalHeight / Math.max(img.naturalWidth, img.naturalHeight), w = z * img.naturalWidth / Math.max(img.naturalWidth, img.naturalHeight); ctx.drawImage(img, -w / 2, -h / 2, w, h); }
-    else (f.key === 'fx_slash' ? drawSlashShape : drawStarShape)(ctx, z);
+    else drawStarShape(ctx, z);
     ctx.restore();
   }
-}
-
-function drawSlashShape(c, z) {
-  c.save();
-  c.beginPath();
-  c.arc(-z * 0.25, -z * 0.25, z * 0.6, 0.1, 1.45);
-  c.arc(-z * 0.32, -z * 0.32, z * 0.6, 1.45, 0.1, true);
-  c.closePath();
-  c.fillStyle = '#ffffff'; c.fill();
-  c.lineWidth = 2; c.strokeStyle = '#7fd8ff'; c.stroke();
-  c.restore();
 }
 
 function drawStarShape(c, z) {
@@ -1390,9 +1403,42 @@ function drawBustOverlay() {
   const top = ROW_Y + CONFIG.ui.cardHeight / 2 + 8;   // below the cards, hides FLIP / ATTACK
   ctx.fillStyle = 'rgba(10,20,16,0.85)';
   ctx.fillRect(-10, top, W + 20, H - top + 10);
-  if (canSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
+  if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, `pay ${saveCost()} coins: remove the double`);
+  else if (canAdSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
   const c = Math.round(handSum() * CONFIG.bust.consolation);
   drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
+}
+
+function drawCoinIcon(x, y, r) {
+  const img = art('coin');
+  if (img) ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
+  else { ctx.save(); ctx.translate(x - r, y - r); drawCoinShape(ctx, r * 2, r * 2); ctx.restore(); }
+}
+
+function drawCoinHud() {
+  const k = state.coinPop > 0 ? state.coinPop / 0.25 : 0;
+  const s = 1 + 0.3 * Math.sin(k * Math.PI);
+  roundRectPath(ctx, COIN_HUD.x - 4, COIN_HUD.y - 13, 92, 26, 13);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
+  drawCoinIcon(COIN_HUD.x + 6, COIN_HUD.y, 14 * s);
+  outlinedText(String(state.coinsShown), COIN_HUD.x + 26, COIN_HUD.y + 1, { size: Math.round(18 * s), color: '#ffe066' });
+}
+
+function drawCoinFly() {
+  const T = CONFIG.economy.coinFlyTime;
+  for (const c of state.coinFly) {
+    let x, y;
+    if (c.t < 0) {          // burst out of the monster
+      const k = ease(Math.min(1, (c.t - c.t0) / Math.min(0.2, -c.t0)));
+      x = lerp(c.x0, c.bx, k); y = lerp(c.y0, c.by, k);
+    } else {
+      const k = easeInOut(c.t / T);
+      x = lerp(c.bx, COIN_HUD.x + 6, k); y = lerp(c.by, COIN_HUD.y, k) - Math.sin(k * Math.PI) * 30;
+    }
+    ctx.save(); ctx.translate(x, y); ctx.scale(Math.abs(Math.cos((c.t + c.spin) * 9)) * 0.8 + 0.2, 1);
+    drawCoinIcon(0, 0, 11);
+    ctx.restore();
+  }
 }
 
 function drawBanner() {
@@ -1457,6 +1503,8 @@ function draw() {
     outlinedText(p.text, p.x, p.y - ease(k) * 40, { size: Math.round(p.size * s), align: 'center', color: p.color });
     ctx.restore();
   }
+  drawCoinFly();
+  drawCoinHud();
   drawBanner();
 
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
@@ -1520,6 +1568,7 @@ if (window.CheatPanel) {
       { label: 'Kill monster', onClick: () => { if (state.phase === 'player') { hit(state.monster, state.monster.hp); state.phase = 'busy'; stageClear(); } } },
       { label: 'Heal hero', onClick: () => { state.hero.hp = state.hero.maxHp; } },
       { label: 'Next flip = bust', onClick: () => { state.forceBust = true; } },
+      { label: '+100 coins', onClick: () => { state.coins += 100; state.coinsShown = state.coins; } },
       { label: 'Reset progress (back to 1-1)', onClick: () => { clearProgress(); restart(); } },
     ],
   });
