@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 9;
+const BUILD = 10;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -1395,7 +1395,17 @@ function drawButton(key, r, label, enabled, sub, strike) {
   else drawButtonShape(ctx, 0, 0, r.w, r.h, color);
   if (sub) {
     outlinedText(label, r.w / 2, r.h * 0.4, { size: Math.round(r.h * 0.36), align: 'center' });
-    outlinedText(sub, r.w / 2, r.h * 0.76, { size: Math.round(r.h * 0.2), align: 'center', width: 3 });
+    const ss = Math.round(r.h * 0.2), sy = r.h * 0.76;
+    if (typeof sub === 'object') {   // [coin] N  text, like the coin HUD
+      ctx.font = `${CONFIG.textWeight} ${ss}px ${gameFont()}`;
+      const num = String(sub.coins), txt = sub.text;
+      const ir = ss * 0.75, g1 = ss * 0.3, g2 = ss * 0.6;
+      const wn = ctx.measureText(num).width, wt = ctx.measureText(txt).width;
+      let x = r.w / 2 - (ir * 2 + g1 + wn + g2 + wt) / 2;
+      drawCoinIcon(x + ir, sy, ir); x += ir * 2 + g1;
+      outlinedText(num, x, sy, { size: ss, width: 3, color: '#ffe066' }); x += wn + g2;
+      outlinedText(txt, x, sy, { size: ss, width: 3 });
+    } else outlinedText(sub, r.w / 2, sy, { size: ss, align: 'center', width: 3 });
   } else if (strike) {   // "Hit for [crossed full hit] real hit"
     const size = Math.round(Math.min(26, r.h * 0.42));
     ctx.font = `${CONFIG.textWeight} ${size}px ${gameFont()}`;
@@ -1422,7 +1432,7 @@ function drawBustOverlay() {
   const top = ROW_Y + CONFIG.ui.cardHeight / 2 + 8;   // below the cards, hides FLIP / ATTACK
   ctx.fillStyle = 'rgba(10,20,16,0.85)';
   ctx.fillRect(-10, top, W + 20, H - top + 10);
-  if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, `pay ${saveCost()} coins: remove the double`);
+  if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, { coins: saveCost(), text: 'remove the double' });
   else if (canAdSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
   const c = bustHit(), full = bustFullHit();   // real hit vs the hit you had before the double
   if (c > 0 && full > c) drawButton('skip', r.skip, `Hit for|${c}`, true, null, String(full));
