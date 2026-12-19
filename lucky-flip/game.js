@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 4;
+const BUILD = 5;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -107,11 +107,22 @@ const CONFIG = {
 
   // Hit effects.
   fx: {
-    slashSize: 150,
-    slashTime: 0.28,
+    slashSize: 180,
+    slashTime: 0.32,
     starSize: 90,
-    starTime: 0.3,
+    starTime: 0.45,
     starOnHero: true,
+    procedural: true,          // On: slash and star drawn and animated in code. Off: the images from 🎨
+    slashThickness: 0.24,      // × slashSize
+    slashSweep: 115,           // degrees of arc the slash covers
+    slashColor: '#ffffff',
+    slashEdgeColor: '#8fe3ff',
+    starSpikes: 9,
+    starColor: '#ffd23f',
+    starCoreColor: '#fff8d0',
+    starShards: 7,             // little triangles flying out when the star breaks
+    starLines: 8,              // speed lines around the star
+    outlineWidth: 3,
   },
 
   ui: {
@@ -193,6 +204,17 @@ const CONFIG_HELP = {
   'fx.starSize': 'Impact star size in px.',
   'fx.starTime': 'How long the impact star shows, in seconds.',
   'fx.starOnHero': 'Also show the impact star when the monster hits the hero.',
+  'fx.procedural': 'On: the slash and the impact star are drawn and animated in code (they sweep, pop and break apart). Off: the fx_slash and fx_star images from 🎨 (scale and fade only).',
+  'fx.slashThickness': 'Procedural slash: thickness in its middle, × slash size.',
+  'fx.slashSweep': 'Procedural slash: how much of a circle it covers, in degrees.',
+  'fx.slashColor': 'Procedural slash: main color.',
+  'fx.slashEdgeColor': 'Procedural slash: color of its inner edge.',
+  'fx.starSpikes': 'Procedural impact star: number of spikes (random lengths each hit).',
+  'fx.starColor': 'Procedural impact star: outer color.',
+  'fx.starCoreColor': 'Procedural impact star: center color.',
+  'fx.starShards': 'Procedural impact star: little triangles that fly out when it breaks.',
+  'fx.starLines': 'Procedural impact star: speed lines bursting out around it.',
+  'fx.outlineWidth': 'Outline thickness of the procedural effects, in px.',
   'hero.weaponRest': 'Sword angle when idle, in degrees. 0 = straight up, positive = tilted forward.',
   'hero.weaponWindup': 'Sword angle at the end of the wind-up (before the lunge).',
   'hero.weaponSwing': 'Sword angle at the end of the swing.',
@@ -491,9 +513,9 @@ function hit(target, dmg) {
   const cy = GROUND_Y - ts * 0.45;
   if (target.kind === 'monster') {
     state.fx.push({ key: 'fx_slash', x: tx, y: cy, size: F.slashSize, t: 0, dur: F.slashTime, rot: (Math.random() - 0.5) * 0.4 });
-    state.fx.push({ key: 'fx_star', x: tx - ts * 0.3, y: cy, size: F.starSize, t: 0, dur: F.starTime, rot: Math.random() * Math.PI });
+    state.fx.push(makeStar(tx - ts * 0.3, cy, F.starSize));
   } else if (F.starOnHero) {
-    state.fx.push({ key: 'fx_star', x: tx + ts * 0.2, y: cy, size: F.starSize * 0.8, t: 0, dur: F.starTime, rot: Math.random() * Math.PI });
+    state.fx.push(makeStar(tx + ts * 0.2, cy, F.starSize * 0.8));
   }
   target.hp = Math.max(0, target.hp - dmg);
   target.hitT = A.hitTime;
@@ -1064,7 +1086,127 @@ function drawOrbs() {
 }
 
 // Slash: grows and fades out. Star: pops in, then fades.
+// Impact star with its random look (spike lengths, shards, speed lines) picked once per hit.
+function makeStar(x, y, size) {
+  const F = CONFIG.fx;
+  const n = Math.max(3, Math.round(F.starSpikes));
+  const rot = Math.random() * Math.PI;
+  const nl = Math.max(0, Math.round(F.starLines));
+  return {
+    key: 'fx_star', x, y, size, t: 0, dur: F.starTime, rot,
+    spikes: Array.from({ length: n }, () => ({ len: 0.75 + Math.random() * 0.35, jit: (Math.random() - 0.5) * 0.35 })),
+    shards: Array.from({ length: Math.max(0, Math.round(F.starShards)) }, () => ({
+      a: Math.random() * Math.PI * 2, v: 0.55 + Math.random() * 0.5, spin: (Math.random() - 0.5) * 12, s: 0.07 + Math.random() * 0.06 })),
+    lines: Array.from({ length: nl }, (_, i) => ({
+      a: (i / nl) * Math.PI * 2 + (Math.random() - 0.5) * 0.4, len: 0.18 + Math.random() * 0.15 })),
+  };
+}
+
+// Procedural slash: a crescent that sweeps from its tail to its head (thick in the
+// middle, sharp at both ends), then the tail catches up and it vanishes.
+function drawProcSlash(f, k) {
+  const F = CONFIG.fx, R = f.size * 0.5;
+  const sweep = (F.slashSweep * Math.PI) / 180;
+  // Circle center up-right of the hit: the arc runs from up-left, dips through the hit, ends right.
+  const a0 = Math.PI * 0.9;
+  const head = a0 - sweep * ease(Math.min(1, k / 0.45));
+  const tail = a0 - sweep * easeInOut(Math.max(0, (k - 0.2) / 0.8));
+  if (tail - head < 0.02) return;
+  const th = F.slashThickness * f.size * (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5 * 0.6);
+  const cx = R * 0.25, cy = -R * 0.75;
+  const N = 28;
+  const band = (wMul, rOff) => {
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, a = lerp(tail, head, u);
+      ctx.lineTo(cx + Math.cos(a) * (R + rOff), cy + Math.sin(a) * (R + rOff));
+    }
+    for (let i = N; i >= 0; i--) {
+      const u = i / N, a = lerp(tail, head, u);
+      const w = th * wMul * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 0.9);   // sharper at the head
+      ctx.lineTo(cx + Math.cos(a) * (R + rOff - w), cy + Math.sin(a) * (R + rOff - w));
+    }
+    ctx.closePath();
+  };
+  ctx.lineJoin = 'round';
+  band(1, 0);
+  ctx.fillStyle = F.slashColor; ctx.fill();
+  ctx.lineWidth = F.outlineWidth; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  band(0.38, -th * 0.62);                              // colored inner edge
+  ctx.fillStyle = F.slashEdgeColor; ctx.fill();
+}
+
+// Procedural impact star: pops in with overshoot, spikes thin out, then it breaks
+// into flying shards while speed lines burst out.
+function drawProcStar(f, k) {
+  const F = CONFIG.fx, R = f.size * 0.5, out = CONFIG.ui.outlineColor;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // speed lines
+  if (k < 0.75) {
+    const lk = k / 0.75;
+    ctx.strokeStyle = out; ctx.lineWidth = F.outlineWidth + 1.5;
+    for (const L of f.lines) {
+      const r1 = R * (0.7 + lk * 0.9), r2 = r1 + R * L.len * 2 * (1 - lk);
+      ctx.beginPath(); ctx.moveTo(Math.cos(L.a) * r1, Math.sin(L.a) * r1); ctx.lineTo(Math.cos(L.a) * r2, Math.sin(L.a) * r2); ctx.stroke();
+    }
+    ctx.strokeStyle = F.starColor; ctx.lineWidth = Math.max(1, F.outlineWidth - 1);
+    for (const L of f.lines) {
+      const r1 = R * (0.7 + lk * 0.9), r2 = r1 + R * L.len * 2 * (1 - lk);
+      ctx.beginPath(); ctx.moveTo(Math.cos(L.a) * r1, Math.sin(L.a) * r1); ctx.lineTo(Math.cos(L.a) * r2, Math.sin(L.a) * r2); ctx.stroke();
+    }
+  }
+  // star body
+  if (k < 0.6) {
+    const pk = k / 0.6;
+    const sc = pk < 0.35 ? lerp(0.25, 1.15, ease(pk / 0.35)) : lerp(1.15, 0.85, (pk - 0.35) / 0.65);
+    const thin = pk < 0.35 ? 0.42 : lerp(0.42, 0.2, (pk - 0.35) / 0.65);   // inner radius: spikes get sharper
+    const spin = f.rot + k * 0.8;
+    const path = (scale) => {
+      ctx.beginPath();
+      const n = f.spikes.length;
+      for (let i = 0; i < n; i++) {
+        const sp = f.spikes[i];
+        const a = spin + (i / n) * Math.PI * 2 + sp.jit * 0.3;
+        const a2 = a + Math.PI / n;
+        ctx.lineTo(Math.cos(a) * R * sp.len * sc * scale, Math.sin(a) * R * sp.len * sc * scale);
+        ctx.lineTo(Math.cos(a2) * R * thin * sc * scale, Math.sin(a2) * R * thin * sc * scale);
+      }
+      ctx.closePath();
+    };
+    path(1); ctx.fillStyle = F.starColor; ctx.fill();
+    ctx.lineWidth = F.outlineWidth; ctx.strokeStyle = out; ctx.stroke();
+    path(0.55); ctx.fillStyle = F.starCoreColor; ctx.fill();
+  }
+  // shards
+  if (k > 0.3) {
+    const sk = (k - 0.3) / 0.7;
+    ctx.globalAlpha *= 1 - Math.max(0, sk - 0.6) / 0.4;
+    for (const s of f.shards) {
+      const r = R * (0.5 + s.v * 1.6 * ease(sk));
+      ctx.save();
+      ctx.translate(Math.cos(s.a) * r, Math.sin(s.a) * r);
+      ctx.rotate(s.a + s.spin * sk);
+      const z = f.size * s.s * (1 - sk * 0.5);
+      ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.6); ctx.lineTo(-z * 0.6, -z * 0.6); ctx.closePath();
+      ctx.fillStyle = F.starColor; ctx.fill();
+      ctx.lineWidth = Math.max(1.5, F.outlineWidth - 1); ctx.strokeStyle = out; ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
 function drawFx() {
+  if (CONFIG.fx.procedural) {
+    for (const f of state.fx) {
+      const k = f.t / f.dur;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      if (f.key === 'fx_slash') { ctx.rotate(f.rot + 0.35); drawProcSlash(f, k); }
+      else drawProcStar(f, k);
+      ctx.restore();
+    }
+    return;
+  }
   for (const f of state.fx) {
     const k = f.t / f.dur;
     ctx.save();
