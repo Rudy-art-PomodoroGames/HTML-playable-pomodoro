@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 11;
+const BUILD = 12;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -32,6 +32,7 @@ const CONFIG = {
 
   bust: {
     consolation: 0.25,        // part of the card sum you still hit with after a bust
+    luck: 0,                  // 0 = real deck odds, 0.5 = half the busts are avoided, 1 = never bust
   },
 
   // Player progress saved in this browser (stage, HP, cards, deck).
@@ -199,6 +200,7 @@ const CONFIG_HELP = {
   'flip7.uniqueNeeded': 'Different numbers needed for the Flip 7 bonus. Reaching it attacks automatically.',
   'flip7.bonusPoints': 'Points added to the card sum on a Flip 7 (before the multipliers).',
   'flip7.extraMult': 'Extra multiplier on a Flip 7 hit, on top of the combo multiplier.',
+  'bust.luck': 'Chance that a flip which would bust gets another card instead (one that does not bust). 0 = real deck odds, 0.5 = half the busts are avoided, 1 = never bust. The "Next flip = bust" cheat ignores it.',
   'bust.consolation': 'After a bust (and no save), the hero still hits for the sum of the cards before the double × this, rounded. The bust button shows the full hit crossed out. 0.1 = 10%. 0 = nothing.',
   'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
   'progress.save': 'On: the run (stage, hero and monster HP, cards on the table, deck) is saved in this browser and comes back after a reload. Restart (⚙) starts a new run from 1-1.',
@@ -468,6 +470,15 @@ function flip() {
   if (!state.deck.length) state.deck = buildDeck();
   let n = state.deck.pop();
   if (state.forceBust && state.hand.length) { n = state.hand[0].n; state.forceBust = false; }
+  else if (state.hand.some((c) => c.n === n) && Math.random() < CONFIG.bust.luck) {
+    // Lucky: swap the busting card for one from the deck that does not bust.
+    const i = state.deck.findIndex((d) => !state.hand.some((c) => c.n === d));
+    if (i >= 0) { const safe = state.deck[i]; state.deck[i] = n; n = safe; }
+    else {   // deck almost empty with no safe card: take one from a fresh deck
+      const fresh = buildDeck().find((d) => !state.hand.some((c) => c.n === d));
+      if (fresh != null) n = fresh;
+    }
+  }
   const card = { n, t: 0, bad: false };
   state.hand.push(card);
   state.phase = 'flipping';
