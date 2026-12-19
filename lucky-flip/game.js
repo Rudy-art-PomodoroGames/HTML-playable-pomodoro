@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 3;
+const BUILD = 4;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -89,6 +89,22 @@ const CONFIG = {
     gameSpeed: 1,
   },
 
+  // Card → score juice: each new card glows, sends an orb to the score badge,
+  // and the badge bumps when it lands.
+  juice: {
+    cardGlowTime: 0.45,      // halo around a newly flipped card
+    cardGlowSize: 1.0,       // halo size, × card height
+    orbTime: 0.38,           // orb flight time to the badge
+    orbSize: 16,             // orb radius in px
+    orbArc: 50,              // how high (px) the orb curves on its way
+    trail: 7,                // sparkles left behind by the orb (0 = none)
+    badgeBump: 0.28,         // badge bump length in seconds
+    badgeBumpScale: 0.35,    // how much the badge grows on the bump
+    sparks: 10,              // sparks bursting from the badge on impact
+    sparkSpeed: 120,         // px per second
+    sparkTime: 0.45,
+  },
+
   // Hit effects.
   fx: {
     slashSize: 150,
@@ -161,6 +177,17 @@ const CONFIG_HELP = {
   'hero.attackHandY': 'Hand position in the attack pose, up from the feet, × hero size.',
   'hero.attackPoseFrom': 'When the attack pose starts during the attack animation: 0 = at the start, 0.3 = after the wind-up.',
   'hero.attackPoseTo': 'When the hero goes back to the idle pose during the attack animation: 1 = at the very end.',
+  'juice.cardGlowTime': 'How long a newly flipped card glows, in seconds.',
+  'juice.cardGlowSize': 'Size of the glow around a new card, × card height.',
+  'juice.orbTime': 'Flight time of the orb from the new card to the score badge, in seconds. The score goes up when it lands.',
+  'juice.orbSize': 'Orb radius in px.',
+  'juice.orbArc': 'How high (px) the orb curves on its way to the badge.',
+  'juice.trail': 'How many sparkles the orb leaves behind it. 0 = no trail.',
+  'juice.badgeBump': 'Length of the score badge bump when an orb lands, in seconds.',
+  'juice.badgeBumpScale': 'How much the score badge grows on the bump. 0.35 = +35%.',
+  'juice.sparks': 'Sparks bursting out of the badge when an orb lands.',
+  'juice.sparkSpeed': 'Spark speed in px per second.',
+  'juice.sparkTime': 'How long the sparks last, in seconds.',
   'fx.slashSize': 'Sword slash size in px.',
   'fx.slashTime': 'How long the sword slash shows, in seconds.',
   'fx.starSize': 'Impact star size in px.',
@@ -260,6 +287,8 @@ const state = {
   timers: [],
   shakeT: 0,
   badgePop: 0,
+  orbs: [],                 // glowing orbs flying from a new card to the score badge
+  sparks: [],               // sparks around the badge and orb trails
   press: null,
   paused: false,
   forceBust: false,
@@ -315,7 +344,7 @@ function restart() {
   state.phase = 'player';
 }
 
-function resetRound() { state.hand = []; state.flying = []; }
+function resetRound() { state.hand = []; state.flying = []; state.orbs = []; }
 
 function flip() {
   if (state.phase !== 'player') return;
@@ -326,8 +355,8 @@ function flip() {
   state.hand.push(card);
   state.phase = 'flipping';
   later(CONFIG.anim.flipTime, () => {
-    state.badgePop = 0.18;
     const twin = state.hand.find((c) => c !== card && c.n === n);
+    if (!twin) sendOrb(card);
     if (twin) {
       card.bad = true; twin.bad = true;
       state.phase = 'bust';
@@ -340,6 +369,28 @@ function flip() {
       later(0.7, () => attack(handDamage()));
     } else state.phase = 'player';
   });
+}
+
+const cardColor = (n) => CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#ffffff';
+
+// The new card glows and sends an orb to the score badge; the score counts it when it lands.
+function sendOrb(card) {
+  const J = CONFIG.juice;
+  card.glowT = J.cardGlowTime;
+  const i = state.hand.indexOf(card);
+  const x = cardPositions(state.hand.length)[i];
+  state.orbs.push({ card, color: cardColor(card.n), x0: x, y0: ROW_Y, x1: W / 2, y1: BADGE_Y - 4, t: 0, trailT: 0 });
+}
+
+function orbLanded(o) {
+  const J = CONFIG.juice;
+  o.card.scored = true;
+  state.badgePop = J.badgeBump;
+  for (let i = 0; i < J.sparks; i++) {
+    const a = (i / Math.max(1, J.sparks)) * Math.PI * 2 + Math.random() * 0.4;
+    const v = J.sparkSpeed * (0.7 + Math.random() * 0.6);
+    state.sparks.push({ x: o.x1, y: o.y1, vx: Math.cos(a) * v * 1.4, vy: Math.sin(a) * v, t: 0, dur: J.sparkTime, r: 3 + Math.random() * 2.5, color: i % 2 ? '#fff6c2' : o.color });
+  }
 }
 
 function canSave() {
@@ -368,6 +419,8 @@ function skipBust() {
 function attack(dmg, consolation = false) {
   if (!state.hand.length) return;
   state.phase = 'attacking';
+  state.hand.forEach((c) => { c.scored = true; });
+  state.orbs = [];
   const A = CONFIG.anim;
   const hx = CONFIG.hero.x, hy = GROUND_Y - CONFIG.hero.size * 1.2 - 52;
   const sum = handSum();
@@ -505,6 +558,19 @@ function update(dt) {
   if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
   state.shakeT = Math.max(0, state.shakeT - dt);
   state.badgePop = Math.max(0, state.badgePop - dt);
+  const J = CONFIG.juice;
+  for (const c of state.hand) if (c.glowT > 0) c.glowT = Math.max(0, c.glowT - dt);
+  for (const o of state.orbs.slice()) {
+    o.t += dt;
+    const k = Math.min(1, o.t / Math.max(0.01, J.orbTime));
+    o.x = lerp(o.x0, o.x1, easeInOut(k)); o.y = lerp(o.y0, o.y1, easeInOut(k)) - Math.sin(k * Math.PI) * J.orbArc;
+    if (J.trail > 0 && (o.trailT -= dt) <= 0) {
+      o.trailT = J.orbTime / J.trail;
+      state.sparks.push({ x: o.x, y: o.y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, t: 0, dur: 0.3, r: J.orbSize * 0.45, color: o.color });
+    }
+    if (k >= 1) { state.orbs.splice(state.orbs.indexOf(o), 1); orbLanded(o); }
+  }
+  state.sparks = state.sparks.filter((p) => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; return (p.t += dt) < p.dur; });
 }
 
 // ---- Input -----------------------------------------------------------------
@@ -950,7 +1016,8 @@ function drawHand() {
     const after = c.t - A.flipTime;
     const pop = after > 0 && after < 0.15 ? 1 + 0.18 * Math.sin((after / 0.15) * Math.PI) : 1;
     const shake = c.bad && state.phase === 'bust' ? Math.sin(c.t * 60) * 2.5 : 0;
-    drawCard(c.n, pos[i] + shake, ROW_Y + drop, { scaleX: Math.max(0.05, scaleX), scale: pop, faceUp, bad: c.bad });
+    if (c.glowT > 0) drawGlow(pos[i], ROW_Y, CONFIG.ui.cardHeight * CONFIG.juice.cardGlowSize * (1.2 - 0.4 * c.glowT / CONFIG.juice.cardGlowTime), cardColor(c.n), c.glowT / CONFIG.juice.cardGlowTime);
+    drawCard(c.n, pos[i] + shake, ROW_Y + drop, { scaleX: Math.max(0.05, scaleX), scale: pop * (c.glowT > 0 ? 1 + 0.08 * Math.sin((1 - c.glowT / CONFIG.juice.cardGlowTime) * Math.PI) : 1), faceUp, bad: c.bad });
   });
   if (state.discard) {
     const k = state.discard.t / 0.5;
@@ -965,6 +1032,34 @@ function drawFlying() {
     const k = easeInOut(f.t / A.cardFlyTime);
     const x = lerp(f.x0, f.x1, k), y = lerp(f.y0, f.y1, k) - Math.sin(k * Math.PI) * 60;
     drawCard(f.n, x, y, { scale: lerp(1, 0.45, k), rot: k * 6, bad: f.bad, alpha: f.bad ? 0.7 : 1 });
+  }
+}
+
+// Soft round glow (radial gradient) in a color.
+function drawGlow(x, y, r, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawOrbs() {
+  for (const p of state.sparks) {
+    const k = p.t / p.dur;
+    drawGlow(p.x, p.y, p.r * 2 * (1 - k * 0.5), p.color, 1 - k);
+  }
+  const J = CONFIG.juice;
+  for (const o of state.orbs) {
+    if (o.x == null) continue;
+    drawGlow(o.x, o.y, J.orbSize * 2.4, o.color, 0.9);
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(o.x, o.y, J.orbSize * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -1028,11 +1123,13 @@ function drawBadge() {
   const n = state.hand.length;
   const visible = state.phase === 'player' || state.phase === 'flipping' || state.phase === 'bust' || (state.phase === 'busy' && n);
   if (!visible) return;
-  const settled = state.hand.filter((c) => c.t >= CONFIG.anim.flipTime);
+  const settled = state.hand.filter((c) => c.scored);
   const sum = settled.reduce((s, c) => s + c.n, 0);
-  const pop = 1 + (state.badgePop > 0 ? 0.25 * (state.badgePop / 0.18) : 0);
+  const J = CONFIG.juice;
+  const bk = state.badgePop > 0 ? state.badgePop / Math.max(0.01, J.badgeBump) : 0;   // 1 → 0
+  const pop = 1 + J.badgeBumpScale * Math.sin(bk * Math.PI) * (bk > 0.5 ? 1 : bk * 2);
   if (!settled.length) {
-    outlinedText('FLIP a card!', W / 2, BADGE_Y, { size: 20, align: 'center' });
+    if (!state.hand.length) outlinedText('FLIP a card!', W / 2, BADGE_Y, { size: 20, align: 'center' });
     return;
   }
   if (state.phase === 'bust') {
@@ -1043,7 +1140,13 @@ function drawBadge() {
   const mult = comboMult(settled.length);
   const f7 = settled.length >= CONFIG.flip7.uniqueNeeded;
   const dmg = f7 ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
-  drawPlate('score_badge', W / 2, BADGE_Y - 4, 190 * (1 + (pop - 1) * 0.4), drawScoreBadgeShape);
+  drawPlate('score_badge', W / 2, BADGE_Y - 4, 190 * (1 + (pop - 1) * 0.5), drawScoreBadgeShape);
+  if (bk > 0.6) {   // white flash on impact
+    ctx.save(); ctx.globalAlpha = (bk - 0.6) / 0.4 * 0.7;
+    const g = ctx.createRadialGradient(W / 2, BADGE_Y - 4, 0, W / 2, BADGE_Y - 4, 60);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(W / 2 - 60, BADGE_Y - 64, 120, 120); ctx.restore();
+  }
   outlinedText(String(dmg), W / 2, BADGE_Y - 3, { size: Math.round(30 * pop), align: 'center', color: CONFIG.ui.badgeColor });
   const detail = f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
   outlinedText(detail, W / 2, BADGE_Y + 33, { size: 12, align: 'center', width: 3 });
@@ -1051,7 +1154,7 @@ function drawBadge() {
 
 function drawPips() {
   const need = Math.max(1, Math.round(CONFIG.flip7.uniqueNeeded));
-  const have = Math.min(need, new Set(state.hand.filter((c) => !c.bad && c.t >= CONFIG.anim.flipTime).map((c) => c.n)).size);
+  const have = Math.min(need, new Set(state.hand.filter((c) => !c.bad && c.scored).map((c) => c.n)).size);
   const bw = 220, bh = 20, bx = W / 2 - bw / 2, by = PIPS_Y - bh / 2;
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.fillStyle = '#2b2b33'; ctx.fill();
@@ -1152,6 +1255,7 @@ function draw() {
 
   // Overlays
   drawFlying();
+  drawOrbs();
   drawFx();
   drawCharge();
   for (const p of state.popups) {
