@@ -19,6 +19,10 @@ safety gate before building it:
 - Short, plain answers. One step at a time: don't dump many decisions at once.
 - When a change adds a setting, name the new setting on its own line.
 
+## Layer credits
+
+- Every Layer run makes exactly one output (batch_size 1), unless Rudy asks for more. Save credits.
+
 ## Art: telling variants apart (Hungry Ember ingots and others)
 
 - Variants of one object (e.g. the many ingots) share one shape and differ by colour.
