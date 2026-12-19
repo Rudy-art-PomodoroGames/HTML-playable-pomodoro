@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 1;
+const BUILD = 2;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -43,10 +43,11 @@ const CONFIG = {
     maxHp: 100,
     healOnStageClear: true,
     x: 95,                    // feet position
-    size: 110,                // drawn height in px
-    weaponLength: 0.7,        // × size
-    handX: 0.3, handY: 0.42,  // sword pivot, × size, from the feet (forward / up)
-    weaponRest: 25,           // sword angle in degrees (0 = straight up)
+    size: 115,                // drawn height in px
+    weaponLength: 0.75,       // × size
+    weaponGrip: 0.12,         // where the hand holds the sword, from its bottom (× sword length)
+    handX: 0.34, handY: 0.34, // hand (sword pivot), × size, from the feet (forward / up)
+    weaponRest: 40,           // sword angle in degrees (0 = straight up)
     weaponWindup: -60,
     weaponSwing: 120,
   },
@@ -94,12 +95,14 @@ const CONFIG = {
     saveColor: '#3fcf6a',
     hpHeroColor: '#5ee36b',
     hpMonsterColor: '#ff4f5e',
-    badgeColor: '#ffd23f',
-    flip7Color: '#ffd23f',
+    badgeColor: '#ffffff',
+    flip7Color: '#4fd83a',
+    numberTextColor: '#ffffff',
     cardWidth: 40,
-    cardHeight: 58,
-    numberColors: ['#9aa0a6', '#8d6e63', '#ef5350', '#ff9800', '#fbc02d', '#8bc34a', '#26a69a',
-      '#29b6f6', '#3f51b5', '#9c27b0', '#e91e63', '#795548', '#212121'],
+    cardHeight: 60,
+    // Card color per number (the grey card art is tinted with it): first = 0, second = 1…
+    numberColors: ['#9aa3b5', '#ff6fa8', '#3fa0ff', '#a45cff', '#ffc21a', '#25d0e8', '#ff8a3d',
+      '#4bd44b', '#ff5a5a', '#5a7bff', '#ff6fd0', '#20c9a0', '#c98a3a'],
   },
 
   artScale: { hero: 1, hero_weapon: 1, monster: 1 },
@@ -139,8 +142,9 @@ const CONFIG_HELP = {
   'hero.x': 'Hero position from the left (feet), in px.',
   'hero.size': 'Hero height in px.',
   'hero.weaponLength': 'Sword length, × hero size.',
-  'hero.handX': 'Sword pivot, forward from the feet, × hero size.',
-  'hero.handY': 'Sword pivot, up from the feet, × hero size.',
+  'hero.weaponGrip': 'Where the hand holds the sword, measured from the bottom of the sword image, × sword length. 0 = the very bottom (pommel).',
+  'hero.handX': 'Hand position (the sword turns around it), forward from the feet, × hero size.',
+  'hero.handY': 'Hand position (the sword turns around it), up from the feet, × hero size.',
   'hero.weaponRest': 'Sword angle when idle, in degrees. 0 = straight up, positive = tilted forward.',
   'hero.weaponWindup': 'Sword angle at the end of the wind-up (before the lunge).',
   'hero.weaponSwing': 'Sword angle at the end of the swing.',
@@ -179,11 +183,12 @@ const CONFIG_HELP = {
   'ui.saveColor': 'Save hand button color (when there is no button art).',
   'ui.hpHeroColor': 'Hero HP bar color.',
   'ui.hpMonsterColor': 'Monster HP bar color.',
-  'ui.badgeColor': 'Color of the damage preview number.',
-  'ui.flip7Color': 'Color of the filled Flip 7 dots.',
+  'ui.badgeColor': 'Color of the damage preview number (in the gold badge).',
+  'ui.flip7Color': 'Color of the Flip 7 progress bar.',
+  'ui.numberTextColor': 'Color of the numbers on the cards.',
   'ui.cardWidth': 'Card width in px.',
   'ui.cardHeight': 'Card height in px.',
-  'ui.numberColors': 'Number color on each card: first = 0, second = 1, and so on.',
+  'ui.numberColors': 'Card color for each number (the grey card art is tinted with it): first = 0, second = 1, and so on.',
   artScale: 'Size multiplier of each image (same as the Scale slider in 🎨).',
   'artScale.hero': 'Hero size multiplier (same as 🎨 Scale).',
   'artScale.hero_weapon': 'Sword size multiplier (same as 🎨 Scale).',
@@ -628,6 +633,22 @@ function drawTableShape(c, w, h) {
   c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 0, w, h * 0.03);
 }
 
+function drawScoreBadgeShape(c, w, h) {
+  c.save();
+  c.lineWidth = 3; c.strokeStyle = OUTLINE();
+  c.fillStyle = '#ffc21a'; roundRectPath(c, w * 0.2, 0, w * 0.6, h, h * 0.3); c.fill(); c.stroke();
+  c.fillStyle = '#6b3a14'; roundRectPath(c, w * 0.25, h * 0.16, w * 0.5, h * 0.68, h * 0.2); c.fill();
+  c.restore();
+}
+
+function drawStagePlateShape(c, w, h) {
+  c.save();
+  c.lineWidth = 3; c.strokeStyle = OUTLINE();
+  c.fillStyle = '#ffc21a'; roundRectPath(c, 0, 0, w, h, h * 0.4); c.fill(); c.stroke();
+  c.fillStyle = '#6b3a14'; roundRectPath(c, w * 0.06, h * 0.16, w * 0.88, h * 0.68, h * 0.3); c.fill();
+  c.restore();
+}
+
 function drawButtonShape(c, x, y, w, h, color) {
   const r = h * 0.3;
   c.save();
@@ -651,14 +672,18 @@ const ASSETS = [
     draw: (c, w, h) => drawTableShape(c, w, h) },
   { key: 'hero', label: 'Hero', size: '256×256, transparent, feet at the bottom center, facing right',
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawHeroShape(c, h * 0.86); } },
-  { key: 'hero_weapon', label: 'Hero sword', size: '64×192, transparent, pointing up, handle at the bottom center (pivot)',
+  { key: 'hero_weapon', label: 'Hero sword', size: '68×200, transparent, pointing up, handle at the bottom (the hand holds it at hero.weaponGrip)',
     draw: (c, w, h) => { c.translate(w / 2, h); drawSwordShape(c, h); } },
   { key: 'monster', label: 'Monster', size: '256×256, transparent, feet at the bottom center, facing left',
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); } },
-  { key: 'card_front', label: 'Card front', size: '160×232 (the number is drawn on top)',
+  { key: 'card_front', label: 'Card front (grey master)', size: '160×246, neutral grey: tinted per number with ui.numberColors, number drawn on top',
     draw: (c, w, h) => drawCardFrontShape(c, w, h) },
   { key: 'card_back', label: 'Card back', size: '160×232',
     draw: (c, w, h) => drawCardBackShape(c, w, h) },
+  { key: 'score_badge', label: 'Score badge', size: '440×138 (gold plate behind the damage preview, number drawn on top)',
+    draw: (c, w, h) => drawScoreBadgeShape(c, w, h * 0.5) },
+  { key: 'stage_plate', label: 'Stage plate', size: '320×101 (behind the stage number, top center)',
+    draw: (c, w, h) => drawStagePlateShape(c, w, h * 0.4) },
   { key: 'button_flip', label: 'FLIP button', size: '632×264 (text drawn on top)',
     draw: (c, w, h) => drawButtonShape(c, 2, 2, w - 4, h - 10, CONFIG.ui.flipColor) },
   { key: 'button_attack', label: 'ATTACK button', size: '632×264 (text drawn on top)',
@@ -764,16 +789,17 @@ function drawActor(a, isHero) {
   const { l, c } = actorLayer(isHero ? 'hero' : 'monster', LW, LH);
   c.translate(fx, fy);
   if (isHero) {
-    drawSprite(c, 'hero', s, drawHeroShape);
-    // sword
+    // sword first, so the fist covers its grip
     c.save();
     c.translate(Hc.handX * s, -Hc.handY * s);
     c.rotate((pose.weapon * Math.PI) / 180);
     const L = Hc.weaponLength * s * artScale('hero_weapon');
+    c.translate(0, Hc.weaponGrip * L);
     const img = art('hero_weapon');
     if (img) { const w = L * img.naturalWidth / img.naturalHeight; c.drawImage(img, -w / 2, -L, w, L); }
     else drawSwordShape(c, L);
     c.restore();
+    drawSprite(c, 'hero', s, drawHeroShape);
   } else drawSprite(c, 'monster', s, drawMonsterShape);
   if (pose.flash) {
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -816,6 +842,29 @@ function cardPositions(count) {
   return Array.from({ length: count }, (_, i) => start + i * (cw + gap));
 }
 
+// Card front tinted with its number's color: the grey (or white) card art is
+// multiplied by the color, so every number keeps exactly the same shape.
+const tintCache = new Map();
+function tintedCardFront(color, w, h) {
+  const img = art('card_front');
+  const key = `${color}|${w}|${h}|${renderScale}|${img ? img.src : 'shape'}`;
+  let c = tintCache.get(key);
+  if (c) return c;
+  if (tintCache.size > 60) tintCache.clear();
+  c = document.createElement('canvas');
+  c.width = Math.ceil(w * renderScale); c.height = Math.ceil(h * renderScale);
+  const g = c.getContext('2d');
+  g.scale(renderScale, renderScale);
+  const base = () => { if (img) g.drawImage(img, 0, 0, w, h); else drawCardFrontShape(g, w, h); };
+  base();
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in';
+  base();
+  tintCache.set(key, c);
+  return c;
+}
+
 function drawCard(n, cx, cy, { scaleX = 1, scale = 1, faceUp = true, bad = false, alpha = 1, rot = 0 } = {}) {
   const w = CONFIG.ui.cardWidth, h = CONFIG.ui.cardHeight;
   ctx.save();
@@ -823,13 +872,15 @@ function drawCard(n, cx, cy, { scaleX = 1, scale = 1, faceUp = true, bad = false
   ctx.translate(cx, cy);
   ctx.rotate(rot);
   ctx.scale(scaleX * scale, scale);
-  const key = faceUp ? 'card_front' : 'card_back';
-  const img = art(key);
-  if (img) ctx.drawImage(img, -w / 2, -h / 2, w, h);
-  else { ctx.translate(-w / 2, -h / 2); (faceUp ? drawCardFrontShape : drawCardBackShape)(ctx, w, h); ctx.translate(w / 2, h / 2); }
   if (faceUp) {
-    const col = CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#222';
-    outlinedText(String(n), 0, 2, { size: Math.round(h * 0.5), align: 'center', color: col, width: 4 });
+    const col = CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#cccccc';
+    ctx.drawImage(tintedCardFront(col, w, h), -w / 2, -h / 2, w, h);
+    const size = Math.round(h * (n >= 10 ? 0.44 : 0.52));
+    outlinedText(String(n), 0, 2, { size, align: 'center', color: CONFIG.ui.numberTextColor, width: 5 });
+  } else {
+    const img = art('card_back');
+    if (img) ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    else { ctx.translate(-w / 2, -h / 2); drawCardBackShape(ctx, w, h); ctx.translate(w / 2, h / 2); }
   }
   if (bad) {
     ctx.strokeStyle = '#ff2b2b'; ctx.lineWidth = 4;
@@ -895,24 +946,33 @@ function drawBadge() {
   const mult = comboMult(settled.length);
   const f7 = settled.length >= CONFIG.flip7.uniqueNeeded;
   const dmg = f7 ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
-  outlinedText(String(dmg), W / 2, BADGE_Y - 4, { size: Math.round(34 * pop), align: 'center', color: CONFIG.ui.badgeColor });
+  drawPlate('score_badge', W / 2, BADGE_Y - 4, 190 * (1 + (pop - 1) * 0.4), drawScoreBadgeShape);
+  outlinedText(String(dmg), W / 2, BADGE_Y - 3, { size: Math.round(30 * pop), align: 'center', color: CONFIG.ui.badgeColor });
   const detail = f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
-  outlinedText(detail, W / 2, BADGE_Y + 24, { size: 13, align: 'center', width: 3 });
+  outlinedText(detail, W / 2, BADGE_Y + 33, { size: 12, align: 'center', width: 3 });
 }
 
 function drawPips() {
   const need = Math.max(1, Math.round(CONFIG.flip7.uniqueNeeded));
-  const have = new Set(state.hand.filter((c) => !c.bad && c.t >= CONFIG.anim.flipTime).map((c) => c.n)).size;
-  const r = 7, gap = 22, total = (need - 1) * gap;
-  const x0 = W / 2 - total / 2 - 26;
-  outlinedText('FLIP 7', x0 - 18, PIPS_Y, { size: 13, align: 'right', width: 3 });
-  for (let i = 0; i < need; i++) {
-    ctx.beginPath(); ctx.arc(x0 + i * gap, PIPS_Y, r, 0, Math.PI * 2);
-    ctx.fillStyle = i < have ? CONFIG.ui.flip7Color : 'rgba(0,0,0,0.35)';
-    ctx.fill();
-    ctx.lineWidth = 2.5; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  const have = Math.min(need, new Set(state.hand.filter((c) => !c.bad && c.t >= CONFIG.anim.flipTime).map((c) => c.n)).size);
+  const bw = 220, bh = 20, bx = W / 2 - bw / 2, by = PIPS_Y - bh / 2;
+  roundRectPath(ctx, bx, by, bw, bh, bh / 2);
+  ctx.fillStyle = '#2b2b33'; ctx.fill();
+  if (have > 0) {
+    roundRectPath(ctx, bx + 3, by + 3, Math.max(bh - 6, (bw - 6) * have / need), bh - 6, (bh - 6) / 2);
+    ctx.fillStyle = CONFIG.ui.flip7Color; ctx.fill();
   }
-  if (CONFIG.deck.showCount) outlinedText(`Deck ${state.deck.length}`, x0 + total + 18, PIPS_Y, { size: 12, width: 3 });
+  roundRectPath(ctx, bx, by, bw, bh, bh / 2);
+  ctx.lineWidth = 3; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+  outlinedText(`${have}/${need}`, W / 2, PIPS_Y + 1, { size: 14, align: 'center', width: 3.5 });
+  if (CONFIG.deck.showCount) outlinedText(`Deck ${state.deck.length}`, bx + bw + 8, PIPS_Y, { size: 11, width: 3 });
+}
+
+// A plate image (score badge, stage plate) centered on (x, y), width w.
+function drawPlate(key, x, y, w, shape) {
+  const img = art(key);
+  if (img) { const h = w * img.naturalHeight / img.naturalWidth; ctx.drawImage(img, x - w / 2, y - h / 2, w, h); }
+  else { const h = w * 0.32; ctx.save(); ctx.translate(x - w / 2, y - h / 2); shape(ctx, w, h); ctx.restore(); }
 }
 
 function drawButton(key, r, label, enabled, sub) {
@@ -949,7 +1009,7 @@ function drawBanner() {
   const k = Math.min(1, b.t / 0.18);
   const s = k < 1 ? lerp(2, 1, ease(k)) : 1;
   ctx.save();
-  ctx.translate(W / 2, 62);
+  ctx.translate(W / 2, 150);
   ctx.scale(s, s);
   ctx.globalAlpha = Math.min(1, k * 2);
   outlinedText(b.text, 0, 0, { size: 40, align: 'center', color: b.color, width: 9 });
@@ -973,9 +1033,9 @@ function draw() {
   drawActor(state.monster, false);
   if (state.hero.deathT < 0) drawHpBar(state.hero, CONFIG.hero.x, GROUND_Y - CONFIG.hero.size * 1.2 - 22, CONFIG.ui.hpHeroColor);
   if (state.monster.deathT < 0) drawHpBar(state.monster, CONFIG.monster.x, GROUND_Y - CONFIG.monster.size * 1.0 - 26, CONFIG.ui.hpMonsterColor);
-  outlinedText(`Stage ${stageLabel()}`, W - 12, 22, { size: 16, align: 'right' });
-  const turn = state.phase === 'enemy' ? 'Monster turn' : '';
-  if (turn) outlinedText(turn, W - 12, 44, { size: 12, align: 'right', width: 3, color: '#ffb3b3' });
+  drawPlate('stage_plate', W / 2, 24, 120, drawStagePlateShape);
+  outlinedText(stageLabel(), W / 2, 25, { size: 19, align: 'center' });
+  if (state.phase === 'enemy') outlinedText('Monster turn', W / 2, 52, { size: 12, align: 'center', width: 3, color: '#ffb3b3' });
 
   // Bottom: card table
   const table = art('table');
@@ -1005,7 +1065,7 @@ function draw() {
   drawBanner();
 
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
-  if (document.body.classList.contains('tools-on')) outlinedText(`build ${BUILD}`, W / 2, 54, { size: 9, align: 'center', width: 2 });
+  if (document.body.classList.contains('tools-on')) outlinedText(`build ${BUILD}`, W / 2, 66, { size: 9, align: 'center', width: 2 });
 }
 
 // ---- Loop ------------------------------------------------------------------

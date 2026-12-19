@@ -8,10 +8,12 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `background.webp` / `.png` | Battle background, top half (no outlines, so characters pop) | 720×524 |
 | `table.webp` / `.png` | Card table, bottom half | 720×596 |
 | `hero.webp` / `.png` | Hero, one sprite, facing right, feet at the bottom center | 256×256, transparent |
-| `hero_weapon.webp` / `.png` | Sword, pointing up, handle at the bottom center (it rotates around that point) | 64×192, transparent |
+| `hero_weapon.webp` / `.png` | Sword, pointing up, handle at the bottom (held at `hero.weaponGrip`, drawn behind the fist) | 68×200, transparent |
 | `monster.webp` / `.png` | Monster, one sprite, facing left, feet at the bottom center | 256×256, transparent |
-| `card_front.webp` / `.png` | Card front (the number is drawn on top) | 160×232 |
+| `card_front.webp` / `.png` | Card front, neutral grey master: tinted per number with `ui.numberColors`, number drawn on top | 160×246 |
 | `card_back.webp` / `.png` | Card back (seen during the flip) | 160×232 |
+| `score_badge.webp` / `.png` | Gold badge behind the damage preview (number drawn on top) | 440×138, transparent |
+| `stage_plate.webp` / `.png` | Plate behind the stage number, top center | 320×101, transparent |
 | `button_flip.webp` / `.png` | FLIP button background (text drawn on top) | 632×264 |
 | `button_attack.webp` / `.png` | ATTACK button background (text drawn on top) | 632×264 |
 | `button_save.webp` / `.png` | Save hand button background (text drawn on top) | 1040×248 |
