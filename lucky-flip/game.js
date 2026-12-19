@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 8;
+const BUILD = 9;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -184,7 +184,7 @@ const CONFIG_HELP = {
   'flip7.uniqueNeeded': 'Different numbers needed for the Flip 7 bonus. Reaching it attacks automatically.',
   'flip7.bonusPoints': 'Points added to the card sum on a Flip 7 (before the multipliers).',
   'flip7.extraMult': 'Extra multiplier on a Flip 7 hit, on top of the combo multiplier.',
-  'bust.consolation': 'After a bust (and no save), the hero still hits for the card sum × this, rounded. 0.1 = 10%. 0 = nothing.',
+  'bust.consolation': 'After a bust (and no save), the hero still hits for the sum of the cards before the double × this, rounded. The bust button shows the full hit crossed out. 0.1 = 10%. 0 = nothing.',
   'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
   'progress.save': 'On: the run (stage, hero and monster HP, cards on the table, deck) is saved in this browser and comes back after a reload. Restart (⚙) starts a new run from 1-1.',
   'saveHand.adPerStage': 'How many times per stage you can save a hand by watching an ad. The ad is only offered when you do not have enough coins.',
@@ -349,6 +349,10 @@ function buildDeck() {
 
 const comboMult = (count) => 1 + CONFIG.combo.multPerExtraCard * Math.max(0, count - 1);
 const handSum = () => state.hand.reduce((s, c) => s + c.n, 0);
+// After a bust: the hand before the double was drawn (the last card is the double).
+const bustHand = () => state.hand.slice(0, -1);
+const bustHit = () => Math.round(bustHand().reduce((t, c) => t + c.n, 0) * CONFIG.bust.consolation);
+const bustFullHit = () => { const h = bustHand(); return Math.round(h.reduce((t, c) => t + c.n, 0) * comboMult(h.length)); };
 const isFlip7 = () => state.hand.length >= CONFIG.flip7.uniqueNeeded && !state.hand.some((c) => c.bad);
 
 function handDamage() {
@@ -520,7 +524,7 @@ function saveHand() {
 }
 
 function skipBust() {
-  const dmg = Math.round(handSum() * CONFIG.bust.consolation);
+  const dmg = bustHit();
   state.banner = null;
   if (dmg > 0) attack(dmg, true);
   else { resetRound(); state.phase = 'busy'; later(CONFIG.anim.enemyDelay, enemyTurn); }
@@ -1338,8 +1342,7 @@ function drawBadge() {
     return;
   }
   if (state.phase === 'bust') {
-    const c = Math.round(sum * CONFIG.bust.consolation);
-    outlinedText(`${sum} lost`, W / 2, BADGE_Y, { size: 26, align: 'center', color: '#ff6b6b' });
+    outlinedText('Double! Combo broken', W / 2, BADGE_Y, { size: 24, align: 'center', color: '#ff6b6b' });
     return;
   }
   const mult = comboMult(settled.length);
@@ -1380,7 +1383,7 @@ function drawPlate(key, x, y, w, shape) {
   else { const h = w * 0.32; ctx.save(); ctx.translate(x - w / 2, y - h / 2); shape(ctx, w, h); ctx.restore(); }
 }
 
-function drawButton(key, r, label, enabled, sub) {
+function drawButton(key, r, label, enabled, sub, strike) {
   const pressed = state.press && state.press.key === key;
   const img = art(`button_${key}`);
   ctx.save();
@@ -1393,6 +1396,22 @@ function drawButton(key, r, label, enabled, sub) {
   if (sub) {
     outlinedText(label, r.w / 2, r.h * 0.4, { size: Math.round(r.h * 0.36), align: 'center' });
     outlinedText(sub, r.w / 2, r.h * 0.76, { size: Math.round(r.h * 0.2), align: 'center', width: 3 });
+  } else if (strike) {   // "Hit for [crossed full hit] real hit"
+    const size = Math.round(Math.min(26, r.h * 0.42));
+    ctx.font = `${CONFIG.textWeight} ${size}px ${gameFont()}`;
+    const gap = size * 0.55;
+    const w2 = ctx.measureText(strike).width;
+    const parts = label.split('|');   // "Hit for |2"
+    const a = parts[0].trim(), b = parts[1].trim();
+    const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
+    let x = r.w / 2 - (wa + gap + w2 + gap + wb) / 2;
+    outlinedText(a, x, r.h / 2, { size }); x += wa + gap;
+    outlinedText(strike, x, r.h / 2, { size, color: '#c9c9d1' });
+    ctx.beginPath(); ctx.moveTo(x - 3, r.h / 2 + size * 0.22); ctx.lineTo(x + w2 + 3, r.h / 2 - size * 0.22);
+    ctx.lineCap = "round"; ctx.lineWidth = 5; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#ff4d4d"; ctx.stroke();
+    x += w2 + gap;
+    outlinedText(b, x, r.h / 2, { size, color: '#ffe066' });
   } else outlinedText(label, r.w / 2, r.h / 2, { size: Math.round(Math.min(26, r.h * 0.42)), align: 'center' });
   ctx.restore();
 }
@@ -1405,8 +1424,9 @@ function drawBustOverlay() {
   ctx.fillRect(-10, top, W + 20, H - top + 10);
   if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, `pay ${saveCost()} coins: remove the double`);
   else if (canAdSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
-  const c = Math.round(handSum() * CONFIG.bust.consolation);
-  drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
+  const c = bustHit(), full = bustFullHit();   // real hit vs the hit you had before the double
+  if (c > 0 && full > c) drawButton('skip', r.skip, `Hit for|${c}`, true, null, String(full));
+  else drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
 }
 
 function drawCoinIcon(x, y, r) {
