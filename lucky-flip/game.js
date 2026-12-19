@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 5;
+const BUILD = 6;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -32,6 +32,11 @@ const CONFIG = {
 
   bust: {
     consolation: 0.1,         // part of the card sum you still hit with after a bust
+  },
+
+  // Player progress saved in this browser (stage, HP, cards, deck).
+  progress: {
+    save: true,
   },
 
   saveHand: {
@@ -175,6 +180,7 @@ const CONFIG_HELP = {
   'flip7.extraMult': 'Extra multiplier on a Flip 7 hit, on top of the combo multiplier.',
   'bust.consolation': 'After a bust (and no save), the hero still hits for the card sum × this, rounded. 0.1 = 10%. 0 = nothing.',
   'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
+  'progress.save': 'On: the run (stage, hero and monster HP, cards on the table, deck) is saved in this browser and comes back after a reload. Restart (⚙) starts a new run from 1-1.',
   'saveHand.perStage': 'How many times you can save a hand per stage.',
   'hero.maxHp': 'Hero HP. Applies on Restart or the next stage.',
   'hero.healOnStageClear': 'On: the hero is back to full HP at each new stage.',
@@ -364,6 +370,48 @@ function restart() {
   state.saves = 0;
   state.popups = []; state.timers = []; state.banner = null; state.charge = null;
   state.phase = 'player';
+  saveProgress();
+}
+
+// ---- Player progress (localStorage) ----------------------------------------
+
+const PROGRESS_KEY = 'lucky-flip.progress';
+
+// Saved each time it is the player's turn again (a calm moment).
+function saveProgress() {
+  if (!CONFIG.progress.save) return;
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({
+      stage: state.stage,
+      heroHp: state.hero.hp,
+      monsterHp: state.monster.hp,
+      saves: state.saves,
+      hand: state.hand.map((c) => c.n),
+      deck: state.deck,
+    }));
+  } catch (e) { /* storage full or blocked: play on without saving */ }
+}
+
+function clearProgress() { try { localStorage.removeItem(PROGRESS_KEY); } catch (e) { /* ignore */ } }
+
+// Back to the saved run. Returns false when there is none.
+function loadProgress() {
+  if (!CONFIG.progress.save) return false;
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY)); } catch (e) { p = null; }
+  if (!p || typeof p.stage !== 'number') return false;
+  state.stage = Math.max(0, p.stage);
+  state.hero = makeActor('hero', CONFIG.hero.maxHp);
+  state.hero.hp = state.hero.shownHp = Math.max(1, Math.min(CONFIG.hero.maxHp, p.heroHp));
+  spawnMonster();
+  state.monster.hp = state.monster.shownHp = Math.max(1, Math.min(state.monster.maxHp, p.monsterHp));
+  state.saves = p.saves || 0;
+  state.deck = Array.isArray(p.deck) && p.deck.length ? p.deck : buildDeck();
+  resetRound();
+  state.hand = (p.hand || []).map((n) => ({ n, t: 9, bad: false, scored: true }));
+  state.popups = []; state.timers = []; state.banner = null; state.charge = null;
+  state.phase = 'player';
+  return true;
 }
 
 function resetRound() { state.hand = []; state.flying = []; state.orbs = []; }
@@ -579,6 +627,8 @@ function update(dt) {
   state.fx = state.fx.filter((f) => (f.t += dt) < f.dur);
   if (state.banner && (state.banner.t += dt) > A.bannerTime && state.phase !== 'bust') state.banner = null;
   state.shakeT = Math.max(0, state.shakeT - dt);
+  if (state.phase === 'player' && state.prevPhase !== 'player') saveProgress();
+  state.prevPhase = state.phase;
   state.badgePop = Math.max(0, state.badgePop - dt);
   const J = CONFIG.juice;
   for (const c of state.hand) if (c.glowT > 0) c.glowT = Math.max(0, c.glowT - dt);
@@ -1456,7 +1506,7 @@ if (window.SettingsPanel) {
     storageKey: 'lucky-flip.config',
     help: CONFIG_HELP,
     mount: canvas.parentElement,
-    onRestart: restart,
+    onRestart: () => { clearProgress(); restart(); },
     onToggle: (open) => { state.paused = open; },
     hide: ['cheat', 'loading'],
   });
@@ -1470,6 +1520,7 @@ if (window.CheatPanel) {
       { label: 'Kill monster', onClick: () => { if (state.phase === 'player') { hit(state.monster, state.monster.hp); state.phase = 'busy'; stageClear(); } } },
       { label: 'Heal hero', onClick: () => { state.hero.hp = state.hero.maxHp; } },
       { label: 'Next flip = bust', onClick: () => { state.forceBust = true; } },
+      { label: 'Reset progress (back to 1-1)', onClick: () => { clearProgress(); restart(); } },
     ],
   });
 }
@@ -1501,7 +1552,7 @@ if (window.AssetPanel) {
   });
 }
 
-restart();
+if (!loadProgress()) restart();
 window.game = state;
 window.CONFIG = CONFIG;
 requestAnimationFrame(frame);
