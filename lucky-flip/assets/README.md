@@ -9,6 +9,7 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `table.webp` / `.png` | Card table, bottom half | 720×596 |
 | `hero.webp` / `.png` | Hero sprite sheet: 3 square frames in a row (idle, attack, hurt), facing right, feet at the bottom center of each frame | 840×280, transparent |
 | `hero_weapon.webp` / `.png` | Sword, pointing up, handle at the bottom (held at `hero.weaponGrip`, drawn behind the fist) | 68×200, transparent |
+| `logo.webp` | Flip Quest: Idle Card RPG logo, loading screen (loaded on its own, not in the 🎨 panel) | 640×395, transparent |
 | `coin.webp` / `.png` | Coin icon: coin counter, flying coins, save cost | 128×128, transparent |
 | `fx_star.webp` / `.png` | Impact star, shown where a hit lands | 200×200, transparent |
 | `monster.webp` / `.png` | Monster, one sprite, facing left, feet at the bottom center | 256×256, transparent |

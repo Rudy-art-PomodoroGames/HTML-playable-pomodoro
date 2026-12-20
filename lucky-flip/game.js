@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 12;
+const BUILD = 13;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -172,6 +172,8 @@ const CONFIG = {
   textWeight: 1000,
 
   loading: {
+    minTime: 1.8,             // the loading screen (with the logo) stays at least this long, in seconds
+    logoWidth: 300,
     text: 'Loading...',
     fontSize: 20,
     backgroundColor: '#1c2b3a',
@@ -1656,16 +1658,30 @@ function draw() {
 let loadTime = 0;
 let loadShown = 0;
 function isLoading() {
-  return !!window.AssetPanel && !AssetPanel.ready && loadTime < CONFIG.loading.maxWait;
+  if (!window.AssetPanel || loadTime >= CONFIG.loading.maxWait) return false;
+  return !AssetPanel.ready || loadTime < CONFIG.loading.minTime;
 }
+// The logo is loaded on its own, first, so the loading screen can show it.
+const logoImg = new Image();
+logoImg.src = `assets/logo.webp?v=${BUILD}`;
+
 function drawLoading() {
   const L = CONFIG.loading;
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
-  ctx.fillStyle = L.backgroundColor;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#3d7fd6'); g.addColorStop(1, L.backgroundColor);
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-  const target = AssetPanel.progress ? AssetPanel.progress() : 0;
+  if (logoImg.complete && logoImg.naturalWidth) {
+    const lw = L.logoWidth, lh = lw * logoImg.naturalHeight / logoImg.naturalWidth;
+    const bob = Math.sin(loadTime * 2.5) * 4, s = 1 + Math.sin(loadTime * 2.5) * 0.015;
+    ctx.save(); ctx.translate(W / 2, H * 0.36 + bob); ctx.scale(s, s);
+    ctx.drawImage(logoImg, -lw / 2, -lh / 2, lw, lh); ctx.restore();
+  }
+  const assets = AssetPanel.progress ? AssetPanel.progress() : 0;
+  const target = Math.min(assets, loadTime / Math.max(0.01, L.minTime));
   loadShown += (target - loadShown) * 0.25;
-  const bw = W * L.barWidth, bh = L.barHeight, bx = (W - bw) / 2, by = H / 2;
+  const bw = W * L.barWidth, bh = L.barHeight, bx = (W - bw) / 2, by = H * 0.66;
   outlinedText(L.text, W / 2, by - 24, { size: L.fontSize, align: 'center' });
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.fillStyle = CONFIG.ui.outlineColor; ctx.fill();
