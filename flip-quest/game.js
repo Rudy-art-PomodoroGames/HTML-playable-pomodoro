@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 17;
+const BUILD = 18;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -1778,6 +1778,7 @@ function drawLoading() {
     roundRectPath(ctx, bx + pad, by + pad, Math.max(bh - pad * 2, (bw - pad * 2) * loadShown), bh - pad * 2, (bh - pad * 2) / 2);
     ctx.fillStyle = L.barColor; ctx.fill();
   }
+  outlinedText(`Build ${BUILD}`, W / 2, by + bh + 22, { size: 13, align: 'center', width: 3, color: '#c9d6ea' });
 }
 
 let last = performance.now();
