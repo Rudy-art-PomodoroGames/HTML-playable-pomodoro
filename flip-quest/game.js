@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 13;
+const BUILD = 14;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -60,6 +60,14 @@ const CONFIG = {
     maxStop: 7,
     thinkTime: 0.45,          // pause between two auto actions, in seconds
     bustWait: 1.0,            // how long the bust screen stays before auto takes the hit
+  },
+
+  // Hero level: bought with coins (LEVEL UP button, top right).
+  level: {
+    damagePerLevel: 0.15,     // +15% damage per level (added to the × multiplier)
+    hpPerLevel: 15,           // +15 max HP per level
+    cost: 20,                 // price of level 2
+    costMult: 1.4,            // each level costs × this
   },
 
   saveHand: {
@@ -193,6 +201,10 @@ const CONFIG_HELP = {
   'deck.maxNumber': 'Highest card number. Number n has n copies in the deck (Flip 7 rules), so high numbers come up more. Applies on the next reshuffle (or Restart).',
   'deck.zeroCopies': 'How many 0 cards are in the deck. A 0 adds no points but counts toward Flip 7. Applies on the next reshuffle (or Restart).',
   'deck.showCount': 'Show how many cards are left in the deck (left of the Flip 7 bar).',
+  'level.damagePerLevel': 'Extra damage per hero level, as a multiplier: 0.15 = +15% per level. It shows in the × number under the score.',
+  'level.hpPerLevel': 'Extra max HP per hero level. Leveling up also heals that amount.',
+  'level.cost': 'Coins needed for level 2.',
+  'level.costMult': 'Each level costs × this (20, 28, 39…).',
   'auto.unlockStage': 'Stage where the AUTO button unlocks. 0 = 1-1, 4 = 1-5. Before that it shows a padlock.',
   'auto.stopAt': 'Default number of cards auto battle flips before it attacks. The player changes it with the ▲ ▼ under the AUTO button.',
   'auto.maxStop': 'Highest "stop at" the player can pick.',
@@ -352,6 +364,7 @@ const state = {
   press: null,
   paused: false,
   forceBust: false,
+  level: 1,                 // hero level
   auto: false,              // auto battle on
   autoStop: 4,              // stop at N cards
   autoT: 0,
@@ -370,18 +383,23 @@ function buildDeck() {
 }
 
 const comboMult = (count) => 1 + CONFIG.combo.multPerExtraCard * Math.max(0, count - 1);
+// Hero level makes every hit stronger: it multiplies the combo.
+const heroPower = () => 1 + CONFIG.level.damagePerLevel * (state.level - 1);
+const handMult = (count) => comboMult(count) * heroPower();
+const heroMaxHp = () => Math.round(CONFIG.hero.maxHp + CONFIG.level.hpPerLevel * (state.level - 1));
+const levelCost = () => Math.round(CONFIG.level.cost * Math.pow(CONFIG.level.costMult, state.level - 1));
 const handSum = () => state.hand.reduce((s, c) => s + c.n, 0);
 // After a bust: the hand before the double was drawn (the last card is the double).
 const bustHand = () => state.hand.slice(0, -1);
-const bustHit = () => Math.round(bustHand().reduce((t, c) => t + c.n, 0) * CONFIG.bust.consolation);
-const bustFullHit = () => { const h = bustHand(); return Math.round(h.reduce((t, c) => t + c.n, 0) * comboMult(h.length)); };
+const bustHit = () => Math.round(bustHand().reduce((t, c) => t + c.n, 0) * heroPower() * CONFIG.bust.consolation);
+const bustFullHit = () => { const h = bustHand(); return Math.round(h.reduce((t, c) => t + c.n, 0) * handMult(h.length)); };
 const isFlip7 = () => state.hand.length >= CONFIG.flip7.uniqueNeeded && !state.hand.some((c) => c.bad);
 
 function handDamage() {
   const n = state.hand.length;
   if (!n) return 0;
-  if (isFlip7()) return Math.round((handSum() + CONFIG.flip7.bonusPoints) * comboMult(n) * CONFIG.flip7.extraMult);
-  return Math.round(handSum() * comboMult(n));
+  if (isFlip7()) return Math.round((handSum() + CONFIG.flip7.bonusPoints) * handMult(n) * CONFIG.flip7.extraMult);
+  return Math.round(handSum() * handMult(n));
 }
 
 const monsterMaxHp = (stage) => Math.round(CONFIG.monster.baseHp * Math.pow(CONFIG.monster.hpGrowthPerStage, stage));
@@ -395,14 +413,31 @@ function makeActor(kind, hp) {
   return { kind, hp, maxHp: hp, shownHp: hp, anim: null, hitT: 0, deathT: -1, spawnT: 0, time: Math.random() * 3 };
 }
 
+// One monster per stage, in this order; after the last one the list starts again.
+const MONSTERS = [
+  { key: 'monster', name: 'Green Slime' },
+  { key: 'monster_2', name: 'Mushroom Imp' },
+  { key: 'monster_3', name: 'Cave Bat' },
+  { key: 'monster_4', name: 'Goblin' },
+  { key: 'monster_5', name: 'Grey Wolf' },
+  { key: 'monster_6', name: 'Skeleton Warrior' },
+  { key: 'monster_7', name: 'Orc Brute' },
+  { key: 'monster_8', name: 'Angry Treant' },
+  { key: 'monster_9', name: 'Stone Golem' },
+  { key: 'monster_10', name: 'Baby Dragon' },
+];
+const monsterInfo = (stage) => MONSTERS[stage % MONSTERS.length];
+
 function spawnMonster() {
   state.monster = makeActor('monster', monsterMaxHp(state.stage));
+  state.monster.key = monsterInfo(state.stage).key;
   state.monster.spawnT = CONFIG.anim.spawnTime;
 }
 
 function restart() {
   state.stage = 0;
-  state.hero = makeActor('hero', CONFIG.hero.maxHp);
+  state.level = 1;
+  state.hero = makeActor('hero', heroMaxHp());
   state.deck = buildDeck();
   resetRound();
   spawnMonster();
@@ -430,6 +465,7 @@ function saveProgress() {
       saves: state.saves,
       coins: state.coins,
       coinSaves: state.coinSaves,
+      level: state.level,
       auto: state.auto,
       autoStop: state.autoStop,
       hand: state.hand.map((c) => c.n),
@@ -447,8 +483,9 @@ function loadProgress() {
   try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY)); } catch (e) { p = null; }
   if (!p || typeof p.stage !== 'number') return false;
   state.stage = Math.max(0, p.stage);
-  state.hero = makeActor('hero', CONFIG.hero.maxHp);
-  state.hero.hp = state.hero.shownHp = Math.max(1, Math.min(CONFIG.hero.maxHp, p.heroHp));
+  state.level = Math.max(1, p.level || 1);
+  state.hero = makeActor('hero', heroMaxHp());
+  state.hero.hp = state.hero.shownHp = Math.max(1, Math.min(heroMaxHp(), p.heroHp));
   spawnMonster();
   state.monster.hp = state.monster.shownHp = Math.max(1, Math.min(state.monster.maxHp, p.monsterHp));
   state.saves = p.saves || 0;
@@ -559,6 +596,24 @@ function saveHand() {
   state.phase = 'player';
 }
 
+function levelUp() {
+  const cost = levelCost();
+  if (state.phase !== 'player' || state.coins < cost) return;
+  state.coins -= cost; state.coinsShown = state.coins; state.coinPop = 0.25;
+  state.popups.push({ x: 60, y: 44, text: `-${cost}`, color: '#ffd23f', size: 18, t: 0 });
+  state.level++;
+  const add = heroMaxHp() - state.hero.maxHp;
+  state.hero.maxHp = heroMaxHp(); state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + add);
+  const hx = CONFIG.hero.x, hy = GROUND_Y - CONFIG.hero.size * 0.5;
+  state.popups.push({ x: hx, y: hy - 40, text: 'LEVEL UP!', color: '#ffe066', size: 26, t: 0 });
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 120;
+    state.sparks.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, dur: 0.6, r: 3 + Math.random() * 3, color: '#ffe066' });
+  }
+  state.levelPop = 0.3;
+  saveProgress();
+}
+
 function skipBust() {
   const dmg = bustHit();
   state.banner = null;
@@ -616,7 +671,7 @@ function stageClear() {
       state.stage++;
       state.saves = 0;
       if (CONFIG.economy.costResetsEachStage) state.coinSaves = 0;
-      if (CONFIG.hero.healOnStageClear) { state.hero.maxHp = CONFIG.hero.maxHp; state.hero.hp = state.hero.maxHp; }
+      if (CONFIG.hero.healOnStageClear) { state.hero.maxHp = heroMaxHp(); state.hero.hp = state.hero.maxHp; }
       spawnMonster();
       state.phase = 'player';
     });
@@ -628,7 +683,7 @@ function heroDefeated() {
   later(CONFIG.anim.deathTime + 0.2, () => {
     showBanner('DEFEATED', CONFIG.ui.attackColor);
     later(0.9, () => {           // retry the same stage
-      state.hero = makeActor('hero', CONFIG.hero.maxHp);
+      state.hero = makeActor('hero', heroMaxHp());
       state.hero.spawnT = CONFIG.anim.spawnTime;
       spawnMonster();
       resetRound();
@@ -713,6 +768,7 @@ function update(dt) {
   if (state.phase === 'player' && state.prevPhase !== 'player') saveProgress();
   updateAuto(dt);
   state.coinPop = Math.max(0, state.coinPop - dt);
+  state.levelPop = Math.max(0, (state.levelPop || 0) - dt);
   for (const c of state.coinFly.slice()) {
     c.t += dt;
     if (c.t >= CONFIG.economy.coinFlyTime) {
@@ -777,6 +833,7 @@ function buttonRects() {
     attack: { x: 186, y: BTN_Y, w: 158, h: BTN_H },
     save: { x: 50, y: 428, w: 260, h: 62 },
     skip: { x: 105, y: 502, w: 150, h: 44 },
+    level: { x: 252, y: 6, w: 100, h: 44 },        // LEVEL UP (top right)
     auto: { x: 308, y: 412, w: 40, h: 36 },        // round AUTO button (right of the Flip 7 bar)
     stopDown: { x: 300, y: 448, w: 22, h: 26 },     // ▼ 4 ▲ under it
     stopUp: { x: 334, y: 448, w: 22, h: 26 },
@@ -795,6 +852,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (isLoading() || state.paused) return;
   const r = buttonRects();
+  if (inRect(p, r.level) && state.phase === 'player') { state.press = { key: 'level', t: 0.12 }; levelUp(); return; }
   if (autoUnlocked()) {
     if (inRect(p, r.auto)) { state.press = { key: 'auto', t: 0.12 }; state.auto = !state.auto; state.autoT = CONFIG.auto.thinkTime; saveProgress(); return; }
     if (state.phase !== 'bust') {
@@ -980,8 +1038,10 @@ const ASSETS = [
     draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawHeroShape(c, h * 0.86); } },
   { key: 'hero_weapon', label: 'Hero sword', size: '68×200, transparent, pointing up, handle at the bottom (the hand holds it at hero.weaponGrip)',
     draw: (c, w, h) => { c.translate(w / 2, h); drawSwordShape(c, h); } },
-  { key: 'monster', label: 'Monster', size: '256×256, transparent, feet at the bottom center, facing left',
-    draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); } },
+  ...MONSTERS.map((m, i) => ({
+    key: m.key, label: `Monster ${i + 1}: ${m.name} (stage ${i + 1})`, size: 'about 256 px tall, transparent, feet at the bottom center, facing left',
+    draw: (c, w, h) => { c.translate(w / 2, h * 0.98); drawMonsterShape(c, h * 0.95); },
+  })),
   { key: 'fx_star', label: 'Impact star effect', size: '200×200, transparent (shown where a hit lands)',
     draw: (c, w, h) => { c.translate(w / 2, h / 2); drawStarShape(c, w * 0.9); } },
   { key: 'card_front', label: 'Card front (grey master)', size: '160×246, neutral grey: tinted per number with ui.numberColors, number drawn on top',
@@ -1124,7 +1184,7 @@ function drawActor(a, isHero) {
     else drawSwordShape(c, L);
     c.restore();
     drawSprite(c, 'hero', s, drawHeroShape, pose.frame);
-  } else drawSprite(c, 'monster', s, drawMonsterShape);
+  } else drawSprite(c, a.key || 'monster', s, drawMonsterShape);
   if (pose.flash) {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-atop';
@@ -1414,7 +1474,7 @@ function drawBadge() {
     outlinedText('Double! Combo broken', W / 2, BADGE_Y, { size: 24, align: 'center', color: '#ff6b6b' });
     return;
   }
-  const mult = comboMult(settled.length);
+  const mult = handMult(settled.length);
   const f7 = settled.length >= CONFIG.flip7.uniqueNeeded;
   const dmg = f7 ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
   drawPlate('score_badge', W / 2, BADGE_Y - 4, 190 * (1 + (pop - 1) * 0.5), drawScoreBadgeShape);
@@ -1459,7 +1519,7 @@ function drawButton(key, r, label, enabled, sub, strike) {
   ctx.globalAlpha = enabled ? 1 : 0.45;
   const k = pressed ? 0.94 : 1;
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(k, k); ctx.translate(-r.w / 2, -r.h / 2);
-  const color = key === 'flip' ? CONFIG.ui.flipColor : key === 'attack' ? CONFIG.ui.attackColor : key === 'save' ? CONFIG.ui.saveColor : '#6b7280';
+  const color = key === 'flip' ? CONFIG.ui.flipColor : key === 'attack' ? CONFIG.ui.attackColor : key === 'save' ? CONFIG.ui.saveColor : key === 'level' ? CONFIG.ui.saveColor : '#6b7280';
   if (img) ctx.drawImage(img, 0, 0, r.w, r.h);
   else drawButtonShape(ctx, 0, 0, r.w, r.h, color);
   if (sub) {
@@ -1548,6 +1608,16 @@ function drawAutoButton() {
   outlinedText('▼', r.stopDown.x + r.stopDown.w / 2, y, { size: 11, align: 'center', width: 3 });
   outlinedText(String(state.autoStop), cx, y, { size: 15, align: 'center', color: '#ffe066' });
   outlinedText('▲', r.stopUp.x + r.stopUp.w / 2, y, { size: 11, align: 'center', width: 3 });
+}
+
+// LEVEL UP button (top right) + "Lv N" next to the hero HP bar.
+function drawLevel() {
+  const r = buttonRects();
+  const can = state.phase === 'player' && state.coins >= levelCost();
+  drawButton('level', r.level, 'LEVEL UP', can, { coins: levelCost(), text: '' });
+  const y = GROUND_Y - CONFIG.hero.size * 1.2 - 22 + 7;
+  const k = state.levelPop > 0 ? state.levelPop / 0.3 : 0;
+  outlinedText(`Lv ${state.level}`, CONFIG.hero.x - 52, y + 1, { size: Math.round(13 * (1 + 0.4 * Math.sin(k * Math.PI))), align: 'right', width: 3, color: '#ffe066' });
 }
 
 function drawCoinIcon(x, y, r) {
@@ -1647,6 +1717,7 @@ function draw() {
   }
   drawCoinFly();
   drawCoinHud();
+  drawLevel();
   drawBanner();
 
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);

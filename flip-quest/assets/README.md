@@ -12,7 +12,16 @@ game's built-in drawn shape (or the default font), so the game never breaks.
 | `logo.webp` | Flip Quest: Idle Card RPG logo, loading screen (loaded on its own, not in the 🎨 panel) | 640×395, transparent |
 | `coin.webp` / `.png` | Coin icon: coin counter, flying coins, save cost | 128×128, transparent |
 | `fx_star.webp` / `.png` | Impact star, shown where a hit lands | 200×200, transparent |
-| `monster.webp` / `.png` | Monster, one sprite, facing left, feet at the bottom center | 256×256, transparent |
+| `monster.webp` / `.png` | Monster 1: Green Slime (stage 1). One sprite, facing left, feet at the bottom center | 341×256, transparent |
+| `monster_2.webp` | Monster 2: Mushroom Imp (stage 2) | about 256 px tall, transparent |
+| `monster_3.webp` | Monster 3: Cave Bat (stage 3) | about 256 px tall, transparent |
+| `monster_4.webp` | Monster 4: Goblin (stage 4) | about 256 px tall, transparent |
+| `monster_5.webp` | Monster 5: Grey Wolf (stage 5) | about 256 px tall, transparent |
+| `monster_6.webp` | Monster 6: Skeleton Warrior (stage 6) | about 256 px tall, transparent |
+| `monster_7.webp` | Monster 7: Orc Brute (stage 7) | about 256 px tall, transparent |
+| `monster_8.webp` | Monster 8: Angry Treant (stage 8) | about 256 px tall, transparent |
+| `monster_9.webp` | Monster 9: Stone Golem (stage 9) | about 256 px tall, transparent |
+| `monster_10.webp` | Monster 10: Baby Dragon (boss) (stage 10) | about 256 px tall, transparent |
 | `card_front.webp` / `.png` | Card front, neutral grey master: tinted per number with `ui.numberColors`, number drawn on top | 160×246 |
 | `card_back.webp` / `.png` | Card back (seen during the flip) | 160×232 |
 | `score_badge.webp` / `.png` | Gold badge behind the damage preview (number drawn on top) | 440×138, transparent |
