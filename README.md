@@ -19,7 +19,7 @@ html-playable-pomodoro/
 | Minion Swarm | `minion-swarm/` | Prototype: auto-harvest, zones, small/big merge |
 | Connect & Earn | `connect-and-earn/` | Prototype: draw lines to the main generator, gates, bridges, ×2 boosters |
 | Hungry Forge: Idle Smith (was Hungry Ember) | `hungry-ember/` | Test: procedural pixel fire character with eye/mouth holes, blink and chew |
-| Lucky Flip | `lucky-flip/` | Prototype: Flip 7 card push-your-luck driving a turn-based fight (combo multiplier, bust, save hand) |
+| Flip Quest: Idle Card RPG | `flip-quest/` | Prototype: Flip 7 card push-your-luck driving a turn-based fight (combo multiplier, bust, save hand) |
 
 ## Checklist for each playable
 

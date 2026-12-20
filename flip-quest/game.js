@@ -1,4 +1,4 @@
-// Lucky Flip — core gameplay prototype.
+// Flip Quest: Idle Card RPG — core gameplay prototype.
 // Flip 7 on mobile: flip number cards, stop before you draw a double.
 // ATTACK banks the cards: the hero hits the monster for (sum of cards ×
 // combo multiplier), then the monster hits back. A double = BUST: save the
@@ -417,7 +417,7 @@ function restart() {
 
 // ---- Player progress (localStorage) ----------------------------------------
 
-const PROGRESS_KEY = 'lucky-flip.progress';
+const PROGRESS_KEY = 'flip-quest.progress';
 
 // Saved each time it is the player's turn again (a calm moment).
 function saveProgress() {
@@ -1707,7 +1707,7 @@ function frame() {
 if (window.SettingsPanel) {
   SettingsPanel.init({
     config: CONFIG,
-    storageKey: 'lucky-flip.config',
+    storageKey: 'flip-quest.config',
     help: CONFIG_HELP,
     mount: canvas.parentElement,
     onRestart: () => { clearProgress(); restart(); },
@@ -1733,10 +1733,10 @@ if (window.CheatPanel) {
 
 if (window.AssetPanel) {
   AssetPanel.init({
-    storageKey: 'lucky-flip.assets',
+    storageKey: 'flip-quest.assets',
     basePath: 'assets/',
     mount: canvas.parentElement,
-    uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/lucky-flip/assets',
+    uploadUrl: 'https://github.com/Rudy-art-PomodoroGames/HTML-playable-pomodoro/upload/main/flip-quest/assets',
     images: ASSETS,
     scale: {
       min: 0.2, max: 3, step: 0.05,

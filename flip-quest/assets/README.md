@@ -1,4 +1,4 @@
-# Lucky Flip assets
+# Flip Quest assets
 
 Drop art here with these exact file names. Anything missing falls back to the
 game's built-in drawn shape (or the default font), so the game never breaks.
