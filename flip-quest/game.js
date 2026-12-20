@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 16;
+const BUILD = 17;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -835,8 +835,8 @@ function buttonRects() {
     skip: { x: 105, y: 502, w: 150, h: 44 },
     level: { x: 252, y: 6, w: 100, h: 44 },        // LEVEL UP (top right)
     auto: { x: 308, y: 412, w: 40, h: 36 },        // round AUTO button (right of the Flip 7 bar)
-    stopDown: { x: 300, y: 448, w: 22, h: 26 },     // ▼ 4 ▲ under it
-    stopUp: { x: 334, y: 448, w: 22, h: 26 },
+    stopDown: { x: 290, y: 448, w: 24, h: 26 },     // ▼ [cards 4] ▲ under it
+    stopUp: { x: 340, y: 448, w: 20, h: 26 },
   };
 }
 
@@ -987,6 +987,16 @@ function drawTableShape(c, w, h) {
   c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 0, w, h * 0.03);
 }
 
+// Two fanned cards (AUTO "stop at N cards" icon), fallback for icon_cards.
+function drawCardsIconShape(c, w, h) {
+  c.save(); c.lineWidth = Math.max(1.5, w * 0.06); c.strokeStyle = CONFIG.ui.outlineColor;
+  c.save(); c.translate(w * 0.32, h * 0.5); c.rotate(-0.2);
+  roundRectPath(c, -w * 0.28, -h * 0.42, w * 0.56, h * 0.8, w * 0.08); c.fillStyle = '#d9581c'; c.fill(); c.stroke(); c.restore();
+  roundRectPath(c, w * 0.3, h * 0.1, w * 0.66, h * 0.86, w * 0.08); c.fillStyle = '#ff8a1e'; c.fill(); c.stroke();
+  roundRectPath(c, w * 0.38, h * 0.2, w * 0.5, h * 0.66, w * 0.05); c.fillStyle = '#fff1d6'; c.fill();
+  c.restore();
+}
+
 function drawCoinShape(c, w, h) {
   c.save();
   c.translate(w / 2, h / 2);
@@ -1048,6 +1058,8 @@ const ASSETS = [
     draw: (c, w, h) => drawCardFrontShape(c, w, h) },
   { key: 'card_back', label: 'Card back', size: '160×232',
     draw: (c, w, h) => drawCardBackShape(c, w, h) },
+  { key: 'icon_cards', label: 'Cards icon (AUTO stop at N)', size: '123×128, transparent, number drawn on the front card',
+    draw: (c, w, h) => drawCardsIconShape(c, w, h) },
   { key: 'coin', label: 'Coin', size: '128×128, transparent (counter, flying coins)',
     draw: (c, w, h) => drawCoinShape(c, w, h) },
   { key: 'score_badge', label: 'Score badge', size: '440×138 (gold plate behind the damage preview, number drawn on top)',
@@ -1606,7 +1618,12 @@ function drawAutoButton() {
   if (state.phase === 'bust') return;
   const y = r.stopDown.y + 13;
   outlinedText('▼', r.stopDown.x + r.stopDown.w / 2, y, { size: 11, align: 'center', width: 3 });
-  outlinedText(String(state.autoStop), cx, y, { size: 15, align: 'center', color: '#ffe066' });
+  // two-cards icon with the number on the front card
+  const ih = 28, img = art('icon_cards');
+  const iw = img ? ih * img.naturalWidth / img.naturalHeight : ih * 0.96;
+  if (img) ctx.drawImage(img, cx - iw / 2, y - ih / 2, iw, ih);
+  else { ctx.save(); ctx.translate(cx - iw / 2, y - ih / 2); drawCardsIconShape(ctx, iw, ih); ctx.restore(); }
+  outlinedText(String(state.autoStop), cx - iw / 2 + iw * 0.63, y + ih * 0.06, { size: 13, align: 'center', width: 3 });
   outlinedText('▲', r.stopUp.x + r.stopUp.w / 2, y, { size: 11, align: 'center', width: 3 });
 }
 
