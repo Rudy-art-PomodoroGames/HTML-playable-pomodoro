@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 18;
+const BUILD = 19;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -1159,11 +1159,13 @@ function actorLayer(key, w, h) {
 // Frames in a sprite sheet: one row of square frames (840×280 = 3). A single image = 1.
 const frameCount = (img) => Math.max(1, Math.round(img.naturalWidth / img.naturalHeight));
 
-function drawSprite(c, key, s, shape, frame = 0) {
+// isSheet: the image is a row of square frames (the hero). Other sprites are one
+// image, whatever their width (a wide one like the bat must not be cut in frames).
+function drawSprite(c, key, s, shape, frame = 0, isSheet = false) {
   const img = art(key);
   const size = s * artScale(key);
   if (img) {
-    const n = frameCount(img);
+    const n = isSheet ? frameCount(img) : 1;
     const fw = img.naturalWidth / n, f = Math.min(frame, n - 1);
     const h = size, w = h * fw / img.naturalHeight;
     c.drawImage(img, f * fw, 0, fw, img.naturalHeight, -w / 2, -h, w, h);
@@ -1195,7 +1197,7 @@ function drawActor(a, isHero) {
     if (img) { const w = L * img.naturalWidth / img.naturalHeight; c.drawImage(img, -w / 2, -L, w, L); }
     else drawSwordShape(c, L);
     c.restore();
-    drawSprite(c, 'hero', s, drawHeroShape, pose.frame);
+    drawSprite(c, 'hero', s, drawHeroShape, pose.frame, true);
   } else drawSprite(c, a.key || 'monster', s, drawMonsterShape);
   if (pose.flash) {
     c.setTransform(1, 0, 0, 1, 0, 0);
