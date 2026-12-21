@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 21;
+const BUILD = 22;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -411,6 +411,9 @@ const stageLabel = () => {
   return `${Math.floor(state.stage / per) + 1}-${(state.stage % per) + 1}`;
 };
 
+// Hero attack points: under his HP bar (sword icon + number). Cards fly into it.
+const atkPos = () => ({ x: CONFIG.hero.x, y: GROUND_Y - CONFIG.hero.size * 1.2 - 22 + 14 + 13 });
+
 function makeActor(kind, hp) {
   return { kind, hp, maxHp: hp, shownHp: hp, anim: null, hitT: 0, deathT: -1, spawnT: 0, time: Math.random() * 3 };
 }
@@ -633,9 +636,9 @@ function attack(dmg, consolation = false) {
   state.hand.forEach((c) => { c.scored = true; });
   state.orbs = [];
   const A = CONFIG.anim;
-  const hx = CONFIG.hero.x, hy = GROUND_Y - CONFIG.hero.size * 1.2 - 52;
+  const hx = atkPos().x, hy = atkPos().y;
   const sum = handSum();
-  state.charge = { value: 0, target: dmg, sum, consolation, popT: 0, mult: false };
+  state.charge = { value: dmg, target: dmg, sum, consolation, popT: 0, mult: false };
   const cards = state.hand;
   const pos = cardPositions(cards.length);
   cards.forEach((c, i) => {
@@ -758,11 +761,7 @@ function update(dt) {
     f.t += dt;
     if (f.t >= A.cardFlyTime) {
       state.flying.splice(state.flying.indexOf(f), 1);
-      if (state.charge && !state.charge.mult) {
-        state.charge.value += state.charge.consolation ? 0 : f.n;
-        if (state.charge.consolation) state.charge.value = state.charge.target;
-        state.charge.popT = 0.15;
-      }
+      if (state.charge && !state.charge.mult) state.charge.popT = 0.15;   // each card lands: bump
     }
   }
   if (state.charge) state.charge.popT = Math.max(0, state.charge.popT - dt);
@@ -1064,6 +1063,8 @@ const ASSETS = [
     draw: (c, w, h) => drawCardFrontShape(c, w, h) },
   { key: 'card_back', label: 'Card back', size: '160×232',
     draw: (c, w, h) => drawCardBackShape(c, w, h) },
+  { key: 'icon_attack', label: 'Attack icon (sword + impact)', size: '128×128, transparent (under the hero HP bar and on the score panel)',
+    draw: (c, w, h) => drawAtkIconShape(c, w, h) },
   { key: 'icon_cards', label: 'Cards icon (AUTO stop at N)', size: '123×128, transparent, number drawn on the front card',
     draw: (c, w, h) => drawCardsIconShape(c, w, h) },
   { key: 'coin', label: 'Coin', size: '128×128, transparent (counter, flying coins)',
@@ -1468,13 +1469,40 @@ function drawStarShape(c, z) {
   c.restore();
 }
 
-function drawCharge() {
+// Sword icon + attack points under the hero HP bar: the hand's attack while you
+// flip, the hit while the cards fly in.
+function drawAtk() {
+  if (state.hero.deathT >= 0) return;
   const ch = state.charge;
-  if (!ch) return;
-  const x = CONFIG.hero.x, y = GROUND_Y - CONFIG.hero.size * 1.2 - 52; // above the HP bar
-  const pop = 1 + (ch.popT > 0 ? 0.35 * (ch.popT / 0.25) : 0);
-  const color = ch.mult ? CONFIG.ui.badgeColor : '#ffffff';
-  outlinedText(String(ch.value), x, y, { size: Math.round(30 * pop), align: 'center', color });
+  const value = ch ? ch.value : state.phase === 'bust' ? 0 : liveAttack();
+  const pop = 1 + (ch && ch.popT > 0 ? 0.35 * (ch.popT / 0.25) : 0) + (!ch && state.badgePop > 0 ? 0.2 * state.badgePop / Math.max(0.01, CONFIG.juice.badgeBump) : 0);
+  const { x, y } = atkPos();
+  drawAtkIcon(x - 12 * pop, y, 10 * pop);
+  outlinedText(String(value), x - 1, y + 1, { size: Math.round(17 * pop), width: 3.5, color: ch && ch.mult ? '#ffe066' : '#ffffff' });
+}
+
+// Attack of the cards already counted on the table (same number as the score panel).
+function liveAttack() {
+  const settled = state.hand.filter((c) => c.scored && !c.bad);
+  if (!settled.length) return 0;
+  const sum = settled.reduce((t, c) => t + c.n, 0), mult = handMult(settled.length);
+  return settled.length >= CONFIG.flip7.uniqueNeeded ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
+}
+
+function drawAtkIcon(x, y, r) {
+  const img = art('icon_attack');
+  if (img) ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
+  else { ctx.save(); ctx.translate(x - r, y - r); drawAtkIconShape(ctx, r * 2, r * 2); ctx.restore(); }
+}
+
+// Sword with an impact star (fallback for icon_attack).
+function drawAtkIconShape(c, w, h) {
+  c.save(); c.translate(w / 2, h / 2); c.rotate(Math.PI / 4);
+  c.lineWidth = Math.max(1.5, w * 0.08); c.strokeStyle = CONFIG.ui.outlineColor;
+  c.fillStyle = '#d9dee8'; c.beginPath(); c.moveTo(0, -h * 0.45); c.lineTo(w * 0.1, -h * 0.3); c.lineTo(w * 0.1, h * 0.12); c.lineTo(-w * 0.1, h * 0.12); c.lineTo(-w * 0.1, -h * 0.3); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#ffc21a'; c.fillRect(-w * 0.22, h * 0.12, w * 0.44, h * 0.08); c.strokeRect(-w * 0.22, h * 0.12, w * 0.44, h * 0.08);
+  c.fillStyle = '#8a5a2b'; c.fillRect(-w * 0.06, h * 0.2, w * 0.12, h * 0.22); c.strokeRect(-w * 0.06, h * 0.2, w * 0.12, h * 0.22);
+  c.restore();
 }
 
 function drawBadge() {
@@ -1504,7 +1532,12 @@ function drawBadge() {
     g.addColorStop(0, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(W / 2 - 60, BADGE_Y - 64, 120, 120); ctx.restore();
   }
-  outlinedText(String(dmg), W / 2, BADGE_Y - 3, { size: Math.round(30 * pop), align: 'center', color: CONFIG.ui.badgeColor });
+  const ns = Math.round(30 * pop);
+  ctx.font = `${CONFIG.textWeight} ${ns}px ${gameFont()}`;
+  const nw = ctx.measureText(String(dmg)).width, ir = 13 * pop, gap = 4;
+  const left = W / 2 - (ir * 2 + gap + nw) / 2;
+  drawAtkIcon(left + ir, BADGE_Y - 4, ir);
+  outlinedText(String(dmg), left + ir * 2 + gap, BADGE_Y - 3, { size: ns, color: CONFIG.ui.badgeColor });
   const detail = f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
   outlinedText(detail, W / 2, BADGE_Y + 33, { size: 12, align: 'center', width: 3 });
 }
@@ -1732,7 +1765,7 @@ function draw() {
   drawFlying();
   drawOrbs();
   drawFx();
-  drawCharge();
+  drawAtk();
   for (const p of state.popups) {
     const k = p.t / CONFIG.anim.popupTime;
     ctx.save(); ctx.globalAlpha = 1 - Math.max(0, k - 0.6) / 0.4;
