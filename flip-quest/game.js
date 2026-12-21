@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 20;
+const BUILD = 21;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -45,6 +45,7 @@ const CONFIG = {
     startCoins: 0,
     coinsPerWin: 10,          // coins for beating the stage 1-1 monster
     coinsGrowthPerStage: 1.15,// coin reward × this per stage
+    coinsOnDefeat: 0.3,       // when the hero dies, he still gets this part of the win reward (never stuck)
     saveCost: 10,             // first save of a stage
     saveCostMult: 2,          // each save in the same stage costs × this (10, 20, 40…)
     costResetsEachStage: true,// the save price goes back to saveCost at each new stage
@@ -67,7 +68,7 @@ const CONFIG = {
     damagePerLevel: 0.15,     // +15% damage per level (added to the × multiplier)
     hpPerLevel: 15,           // +15 max HP per level
     cost: 20,                 // price of level 2
-    costMult: 1.4,            // each level costs × this
+    costMult: 1.25,           // each level costs × this
   },
 
   saveHand: {
@@ -204,7 +205,8 @@ const CONFIG_HELP = {
   'level.damagePerLevel': 'Extra damage per hero level, as a multiplier: 0.15 = +15% per level. It shows in the × number under the score.',
   'level.hpPerLevel': 'Extra max HP per hero level. Leveling up also heals that amount.',
   'level.cost': 'Coins needed for level 2.',
-  'level.costMult': 'Each level costs × this (20, 28, 39…).',
+  'level.costMult': 'Each level costs × this (20, 25, 31…).',
+  'economy.coinsOnDefeat': 'When the hero dies, he still gets this part of the coins a win would give (0.3 = 30%), so a stuck player can always level up. 0 = nothing.',
   'auto.unlockStage': 'Stage where the AUTO button unlocks. 0 = 1-1, 4 = 1-5. Before that it shows a padlock.',
   'auto.stopAt': 'Default number of cards auto battle flips before it attacks. The player changes it with the ▲ ▼ under the AUTO button.',
   'auto.maxStop': 'Highest "stop at" the player can pick.',
@@ -682,6 +684,8 @@ function stageClear() {
 
 function heroDefeated() {
   state.phase = 'busy';
+  const consolation = Math.round(coinReward(state.stage) * CONFIG.economy.coinsOnDefeat);
+  if (consolation > 0) dropCoins(consolation);
   later(CONFIG.anim.deathTime + 0.2, () => {
     showBanner('DEFEATED', CONFIG.ui.attackColor);
     later(0.9, () => {           // retry the same stage
