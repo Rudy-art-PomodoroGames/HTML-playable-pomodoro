@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 22;
+const BUILD = 23;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -33,6 +33,18 @@ const CONFIG = {
   bust: {
     consolation: 0.25,        // part of the card sum you still hit with after a bust
     luck: 0,                  // 0 = real deck odds, 0.5 = half the busts are avoided, 1 = never bust
+  },
+
+  // Blackjack rules (test of a known mechanic): a normal 52-card deck,
+  // get close to 21 without going over. Off = Flip 7 rules.
+  blackjack: {
+    on: false,
+    target: 21,               // over this = bust
+    decks: 1,                 // 52-card decks shuffled together
+    pointDamage: 2.5,         // damage per point of the hand total (before the hero level)
+    perfectMult: 1.5,         // extra multiplier when the hand is exactly 21 (attacks automatically)
+    autoStandAt: 17,          // default auto "stop at N points" (the player changes it with ▲ ▼)
+    minStand: 12,             // lowest value of the auto picker
   },
 
   // Player progress saved in this browser (stage, HP, cards, deck).
@@ -218,6 +230,13 @@ const CONFIG_HELP = {
   'flip7.extraMult': 'Extra multiplier on a Flip 7 hit, on top of the combo multiplier.',
   'bust.luck': 'Chance that a flip which would bust gets another card instead (one that does not bust). 0 = real deck odds, 0.5 = half the busts are avoided, 1 = never bust. The "Next flip = bust" cheat ignores it.',
   'bust.consolation': 'After a bust (and no save), the hero still hits for the sum of the cards before the double × this, rounded. The bust button shows the full hit crossed out. 0.1 = 10%. 0 = nothing.',
+  'blackjack.on': 'On: blackjack rules instead of Flip 7. A normal 52-card deck (A = 1 or 11, J Q K = 10). Get close to 21: over 21 is a bust. The hand total is the attack. Switches at the next player turn and reshuffles the deck.',
+  'blackjack.target': 'The number to reach. Over it = bust. Exactly it = perfect hit (attacks automatically).',
+  'blackjack.decks': 'How many 52-card decks are shuffled together. Applies on the next reshuffle.',
+  'blackjack.pointDamage': 'Damage per point of the hand total, before the hero level. 2.5 = a hand of 18 hits for 45.',
+  'blackjack.perfectMult': 'Extra multiplier on the hit when the hand is exactly the target (21).',
+  'blackjack.autoStandAt': 'Default auto "stop at N points" (the player changes it with ▲ ▼ under AUTO). Applies on Restart.',
+  'blackjack.minStand': 'Lowest value of the auto "stop at N points" picker.',
   'saveHand.enabled': 'Show the "Save hand" button after a bust (a fake rewarded ad: removes the double and you keep playing).',
   'progress.save': 'On: the run (stage, hero and monster HP, cards on the table, deck) is saved in this browser and comes back after a reload. Restart (⚙) starts a new run from 1-1.',
   'saveHand.adPerStage': 'How many times per stage you can save a hand by watching an ad. The ad is only offered when you do not have enough coins.',
@@ -369,6 +388,8 @@ const state = {
   level: 1,                 // hero level
   auto: false,              // auto battle on
   autoStop: 4,              // stop at N cards
+  autoStand: 17,            // blackjack: stop at N points
+  deckBJ: false,            // the deck in play is a blackjack deck
   autoT: 0,
 };
 
@@ -376,10 +397,31 @@ const later = (delay, fn) => state.timers.push({ t: delay, fn });
 
 // ---- Rules -----------------------------------------------------------------
 
+// Blackjack mode: a card's n is its code, rank × 4 + suit (rank 0 = Ace … 12 = King).
+const BJ = () => !!CONFIG.blackjack.on;
+const BJ_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const BJ_SUITS = ['♠', '♥', '♦', '♣'];
+const bjRank = (code) => Math.floor(code / 4) % 13;
+const bjSuit = (code) => code % 4;
+const bjValue = (code) => Math.min(10, bjRank(code) + 1);
+const bjRed = (code) => bjSuit(code) === 1 || bjSuit(code) === 2;
+
+// Total of some cards: the sum (Flip 7), or the blackjack total (an Ace counts 11 when that does not bust).
+function handTotal(cards) {
+  if (!BJ()) return cards.reduce((t, c) => t + c.n, 0);
+  let t = 0, ace = false;
+  for (const c of cards) { t += bjValue(c.n); if (bjRank(c.n) === 0) ace = true; }
+  return ace && t + 10 <= CONFIG.blackjack.target ? t + 10 : t;
+}
+
 function buildDeck() {
   const d = [];
-  for (let i = 0; i < CONFIG.deck.zeroCopies; i++) d.push(0);
-  for (let n = 1; n <= CONFIG.deck.maxNumber; n++) for (let i = 0; i < n; i++) d.push(n);
+  if (BJ()) {
+    for (let k = 0; k < Math.max(1, Math.round(CONFIG.blackjack.decks)); k++) for (let code = 0; code < 52; code++) d.push(code);
+  } else {
+    for (let i = 0; i < CONFIG.deck.zeroCopies; i++) d.push(0);
+    for (let n = 1; n <= CONFIG.deck.maxNumber; n++) for (let i = 0; i < n; i++) d.push(n);
+  }
   for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
 }
@@ -390,19 +432,27 @@ const heroPower = () => 1 + CONFIG.level.damagePerLevel * (state.level - 1);
 const handMult = (count) => comboMult(count) * heroPower();
 const heroMaxHp = () => Math.round(CONFIG.hero.maxHp + CONFIG.level.hpPerLevel * (state.level - 1));
 const levelCost = () => Math.round(CONFIG.level.cost * Math.pow(CONFIG.level.costMult, state.level - 1));
-const handSum = () => state.hand.reduce((s, c) => s + c.n, 0);
-// After a bust: the hand before the double was drawn (the last card is the double).
+const handSum = () => handTotal(state.hand);
+// After a bust: the hand before the busting card was drawn (the last card is the double, or the card over 21).
 const bustHand = () => state.hand.slice(0, -1);
-const bustHit = () => Math.round(bustHand().reduce((t, c) => t + c.n, 0) * heroPower() * CONFIG.bust.consolation);
-const bustFullHit = () => { const h = bustHand(); return Math.round(h.reduce((t, c) => t + c.n, 0) * handMult(h.length)); };
-const isFlip7 = () => state.hand.length >= CONFIG.flip7.uniqueNeeded && !state.hand.some((c) => c.bad);
+const pointDamage = () => (BJ() ? CONFIG.blackjack.pointDamage : 1);
+const bustHit = () => Math.round(handTotal(bustHand()) * pointDamage() * heroPower() * CONFIG.bust.consolation);
+const bustFullHit = () => handValue(bustHand());
 
-function handDamage() {
-  const n = state.hand.length;
+// The hit these cards make.
+function handValue(cards) {
+  const n = cards.length;
   if (!n) return 0;
-  if (isFlip7()) return Math.round((handSum() + CONFIG.flip7.bonusPoints) * handMult(n) * CONFIG.flip7.extraMult);
-  return Math.round(handSum() * handMult(n));
+  const total = handTotal(cards);
+  if (BJ()) {
+    const B = CONFIG.blackjack;
+    if (total > B.target) return 0;
+    return Math.round(total * B.pointDamage * heroPower() * (total === B.target ? B.perfectMult : 1));
+  }
+  if (n >= CONFIG.flip7.uniqueNeeded) return Math.round((total + CONFIG.flip7.bonusPoints) * handMult(n) * CONFIG.flip7.extraMult);
+  return Math.round(total * handMult(n));
 }
+const handDamage = () => handValue(state.hand);
 
 const monsterMaxHp = (stage) => Math.round(CONFIG.monster.baseHp * Math.pow(CONFIG.monster.hpGrowthPerStage, stage));
 const monsterDamage = (stage) => Math.round(CONFIG.monster.baseDamage * Math.pow(CONFIG.monster.damageGrowthPerStage, stage));
@@ -449,7 +499,8 @@ function restart() {
   state.saves = 0;
   state.coins = state.coinsShown = CONFIG.economy.startCoins;
   state.coinSaves = 0; state.coinFly = [];
-  state.auto = false; state.autoStop = CONFIG.auto.stopAt;
+  state.auto = false; state.autoStop = CONFIG.auto.stopAt; state.autoStand = CONFIG.blackjack.autoStandAt;
+  state.deckBJ = BJ();
   state.popups = []; state.timers = []; state.banner = null; state.charge = null;
   state.phase = 'player';
   saveProgress();
@@ -473,6 +524,8 @@ function saveProgress() {
       level: state.level,
       auto: state.auto,
       autoStop: state.autoStop,
+      autoStand: state.autoStand,
+      bj: state.deckBJ,
       hand: state.hand.map((c) => c.n),
       deck: state.deck,
     }));
@@ -499,9 +552,12 @@ function loadProgress() {
   state.auto = !!p.auto;
   state.autoStop = p.autoStop || CONFIG.auto.stopAt;
   state.coinFly = [];
-  state.deck = Array.isArray(p.deck) && p.deck.length ? p.deck : buildDeck();
+  state.autoStand = p.autoStand || CONFIG.blackjack.autoStandAt;
+  const same = !!p.bj === BJ();   // the rules changed since the save: new deck, empty hand
+  state.deckBJ = BJ();
+  state.deck = same && Array.isArray(p.deck) && p.deck.length ? p.deck : buildDeck();
   resetRound();
-  state.hand = (p.hand || []).map((n) => ({ n, t: 9, bad: false, scored: true }));
+  state.hand = same ? (p.hand || []).map((n) => ({ n, t: 9, bad: false, scored: true })) : [];
   state.popups = []; state.timers = []; state.banner = null; state.charge = null;
   state.phase = 'player';
   return true;
@@ -513,13 +569,15 @@ function flip() {
   if (state.phase !== 'player') return;
   if (!state.deck.length) state.deck = buildDeck();
   let n = state.deck.pop();
-  if (state.forceBust && state.hand.length) { n = state.hand[0].n; state.forceBust = false; }
-  else if (state.hand.some((c) => c.n === n) && Math.random() < CONFIG.bust.luck) {
+  if (state.forceBust && state.hand.length) {
+    const bad = BJ() ? buildDeck().find((d) => busts(d)) : state.hand[0].n;
+    if (bad != null) { n = bad; state.forceBust = false; }
+  } else if (busts(n) && Math.random() < CONFIG.bust.luck) {
     // Lucky: swap the busting card for one from the deck that does not bust.
-    const i = state.deck.findIndex((d) => !state.hand.some((c) => c.n === d));
+    const i = state.deck.findIndex((d) => !busts(d));
     if (i >= 0) { const safe = state.deck[i]; state.deck[i] = n; n = safe; }
     else {   // deck almost empty with no safe card: take one from a fresh deck
-      const fresh = buildDeck().find((d) => !state.hand.some((c) => c.n === d));
+      const fresh = buildDeck().find((d) => !busts(d));
       if (fresh != null) n = fresh;
     }
   }
@@ -527,23 +585,29 @@ function flip() {
   state.hand.push(card);
   state.phase = 'flipping';
   later(CONFIG.anim.flipTime, () => {
-    const twin = state.hand.find((c) => c !== card && c.n === n);
-    if (!twin) sendOrb(card);
-    if (twin) {
-      card.bad = true; twin.bad = true;
+    const twin = BJ() ? null : state.hand.find((c) => c !== card && c.n === n);
+    const total = handTotal(state.hand);
+    const bust = BJ() ? total > CONFIG.blackjack.target : !!twin;
+    if (!bust) sendOrb(card);
+    if (bust) {
+      card.bad = true; if (twin) twin.bad = true;
       state.phase = 'bust';
       state.bustReady = false;
       showBanner('BUST!', CONFIG.ui.attackColor);
       later(0.45, () => { state.bustReady = true; });
-    } else if (state.hand.length >= CONFIG.flip7.uniqueNeeded) {
-      showBanner('FLIP 7!', CONFIG.ui.flip7Color);
+    } else if (BJ() ? total === CONFIG.blackjack.target : state.hand.length >= CONFIG.flip7.uniqueNeeded) {
+      if (BJ()) showBanner(state.hand.length === 2 ? 'BLACKJACK!' : `${total}!`, '#ffd23f');
+      else showBanner('FLIP 7!', CONFIG.ui.flip7Color);
       state.phase = 'busy';
       later(0.7, () => attack(handDamage()));
     } else state.phase = 'player';
   });
 }
 
-const cardColor = (n) => CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#ffffff';
+// Would this card bust the hand? (a double in Flip 7, over 21 in blackjack)
+const busts = (n) => (BJ() ? handTotal([...state.hand, { n }]) > CONFIG.blackjack.target : state.hand.some((c) => c.n === n));
+
+const cardColor = (n) => (BJ() ? (bjRed(n) ? '#ff5a6e' : '#8fb4ff') : CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#ffffff');
 
 // The new card glows and sends an orb to the score badge; the score counts it when it lands.
 function sendOrb(card) {
@@ -732,6 +796,9 @@ function showBanner(text, color) { state.banner = { text, color, t: 0 }; }
 
 function update(dt) {
   if (state.paused) return;
+  if (state.deckBJ !== BJ() && state.phase === 'player') {   // rules switched in ⚙: new deck, empty hand
+    state.deckBJ = BJ(); state.deck = buildDeck(); resetRound(); saveProgress();
+  }
   dt *= Math.max(0.1, CONFIG.anim.gameSpeed);
   const A = CONFIG.anim;
 
@@ -815,7 +882,8 @@ function updateAuto(dt) {
     if (state.bustReady && (state.autoT -= dt) <= 0) skipBust();
   } else if (state.phase === 'player' && (state.autoT -= dt) <= 0) {
     state.autoT = CONFIG.auto.thinkTime;
-    if (state.hand.length >= Math.min(state.autoStop, CONFIG.flip7.uniqueNeeded)) attack(handDamage());
+    const stop = BJ() ? handSum() >= state.autoStand : state.hand.length >= Math.min(state.autoStop, CONFIG.flip7.uniqueNeeded);
+    if (stop) attack(handDamage());
     else flip();
   }
 }
@@ -861,9 +929,12 @@ canvas.addEventListener('pointerdown', (e) => {
   if (autoUnlocked()) {
     if (inRect(p, r.auto)) { state.press = { key: 'auto', t: 0.12 }; state.auto = !state.auto; state.autoT = CONFIG.auto.thinkTime; saveProgress(); return; }
     if (state.phase !== 'bust') {
-      const max = Math.max(1, Math.min(CONFIG.auto.maxStop, CONFIG.flip7.uniqueNeeded));
-      if (inRect(p, r.stopDown)) { state.autoStop = Math.max(1, state.autoStop - 1); saveProgress(); return; }
-      if (inRect(p, r.stopUp)) { state.autoStop = Math.min(max, state.autoStop + 1); saveProgress(); return; }
+      const B = CONFIG.blackjack;
+      const key = BJ() ? 'autoStand' : 'autoStop';
+      const min = BJ() ? B.minStand : 1;
+      const max = BJ() ? B.target : Math.max(1, Math.min(CONFIG.auto.maxStop, CONFIG.flip7.uniqueNeeded));
+      if (inRect(p, r.stopDown)) { state[key] = Math.max(min, state[key] - 1); saveProgress(); return; }
+      if (inRect(p, r.stopUp)) { state[key] = Math.min(max, state[key] + 1); saveProgress(); return; }
     }
   }
   if (state.phase === 'bust') {
@@ -1277,7 +1348,16 @@ function drawCard(n, cx, cy, { scaleX = 1, scale = 1, faceUp = true, bad = false
   ctx.translate(cx, cy);
   ctx.rotate(rot);
   ctx.scale(scaleX * scale, scale);
-  if (faceUp) {
+  if (faceUp && BJ()) {   // playing card: white card, rank + suit in red or black
+    ctx.drawImage(tintedCardFront('#ffffff', w, h), -w / 2, -h / 2, w, h);
+    const col = bjRed(n) ? '#e0283c' : '#1d2233', rank = BJ_RANKS[bjRank(n)];
+    ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${CONFIG.textWeight} ${Math.round(h * (rank.length > 1 ? 0.36 : 0.44))}px ${gameFont()}`;
+    ctx.fillText(rank, 0, -h * 0.1);
+    ctx.font = `${Math.round(h * 0.3)}px system-ui, sans-serif`;
+    ctx.fillText(BJ_SUITS[bjSuit(n)], 0, h * 0.25);
+    ctx.textBaseline = 'alphabetic';
+  } else if (faceUp) {
     const col = CONFIG.ui.numberColors[n % CONFIG.ui.numberColors.length] || '#cccccc';
     ctx.drawImage(tintedCardFront(col, w, h), -w / 2, -h / 2, w, h);
     const size = Math.round(h * (n >= 10 ? 0.44 : 0.52));
@@ -1483,10 +1563,7 @@ function drawAtk() {
 
 // Attack of the cards already counted on the table (same number as the score panel).
 function liveAttack() {
-  const settled = state.hand.filter((c) => c.scored && !c.bad);
-  if (!settled.length) return 0;
-  const sum = settled.reduce((t, c) => t + c.n, 0), mult = handMult(settled.length);
-  return settled.length >= CONFIG.flip7.uniqueNeeded ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
+  return handValue(state.hand.filter((c) => c.scored && !c.bad));
 }
 
 function drawAtkIcon(x, y, r) {
@@ -1510,7 +1587,7 @@ function drawBadge() {
   const visible = state.phase === 'player' || state.phase === 'flipping' || state.phase === 'bust' || (state.phase === 'busy' && n);
   if (!visible) return;
   const settled = state.hand.filter((c) => c.scored);
-  const sum = settled.reduce((s, c) => s + c.n, 0);
+  const sum = handTotal(settled);
   const J = CONFIG.juice;
   const bk = state.badgePop > 0 ? state.badgePop / Math.max(0.01, J.badgeBump) : 0;   // 1 → 0
   const pop = 1 + J.badgeBumpScale * Math.sin(bk * Math.PI) * (bk > 0.5 ? 1 : bk * 2);
@@ -1519,12 +1596,12 @@ function drawBadge() {
     return;
   }
   if (state.phase === 'bust') {
-    outlinedText('Double! Combo broken', W / 2, BADGE_Y, { size: 24, align: 'center', color: '#ff6b6b' });
+    outlinedText(BJ() ? `Over ${CONFIG.blackjack.target}! Bust` : 'Double! Combo broken', W / 2, BADGE_Y, { size: 24, align: 'center', color: '#ff6b6b' });
     return;
   }
   const mult = handMult(settled.length);
   const f7 = settled.length >= CONFIG.flip7.uniqueNeeded;
-  const dmg = f7 ? Math.round((sum + CONFIG.flip7.bonusPoints) * mult * CONFIG.flip7.extraMult) : Math.round(sum * mult);
+  const dmg = handValue(settled);
   drawPlate('score_badge', W / 2, BADGE_Y - 4, 190 * (1 + (pop - 1) * 0.5), drawScoreBadgeShape);
   if (bk > 0.6) {   // white flash on impact
     ctx.save(); ctx.globalAlpha = (bk - 0.6) / 0.4 * 0.7;
@@ -1538,19 +1615,21 @@ function drawBadge() {
   const left = W / 2 - (ir * 2 + gap + nw) / 2;
   drawAtkIcon(left + ir, BADGE_Y - 4, ir);
   outlinedText(String(dmg), left + ir * 2 + gap, BADGE_Y - 3, { size: ns, color: CONFIG.ui.badgeColor });
-  const detail = f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
+  const B = CONFIG.blackjack, perPoint = +(B.pointDamage * heroPower()).toFixed(2);
+  const detail = BJ() ? `${sum} pts × ${perPoint}${sum === B.target ? ` × ${B.perfectMult}` : ''}` : f7 ? `(${sum} + ${CONFIG.flip7.bonusPoints}) × ${+mult.toFixed(2)} × ${CONFIG.flip7.extraMult}` : `${sum} × ${+mult.toFixed(2)}`;
   outlinedText(detail, W / 2, BADGE_Y + 33, { size: 12, align: 'center', width: 3 });
 }
 
 function drawPips() {
-  const need = Math.max(1, Math.round(CONFIG.flip7.uniqueNeeded));
-  const have = Math.min(need, new Set(state.hand.filter((c) => !c.bad && c.scored).map((c) => c.n)).size);
+  const bj = BJ(), settled = state.hand.filter((c) => !c.bad && c.scored);
+  const need = bj ? CONFIG.blackjack.target : Math.max(1, Math.round(CONFIG.flip7.uniqueNeeded));
+  const have = Math.min(need, bj ? handTotal(settled) : new Set(settled.map((c) => c.n)).size);
   const bw = 220, bh = 20, bx = W / 2 - bw / 2, by = PIPS_Y - bh / 2;
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.fillStyle = '#2b2b33'; ctx.fill();
   if (have > 0) {
     roundRectPath(ctx, bx + 3, by + 3, Math.max(bh - 6, (bw - 6) * have / need), bh - 6, (bh - 6) / 2);
-    ctx.fillStyle = CONFIG.ui.flip7Color; ctx.fill();
+    ctx.fillStyle = bj && have === need ? '#ffd23f' : CONFIG.ui.flip7Color; ctx.fill();
   }
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.lineWidth = 3; ctx.strokeStyle = CONFIG.ui.outlineColor; ctx.stroke();
@@ -1614,8 +1693,8 @@ function drawBustOverlay() {
   const top = ROW_Y + CONFIG.ui.cardHeight / 2 + 8;   // below the cards, hides FLIP / ATTACK
   ctx.fillStyle = 'rgba(10,20,16,0.85)';
   ctx.fillRect(-10, top, W + 20, H - top + 10);
-  if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, { coins: saveCost(), text: 'remove the double' });
-  else if (canAdSave()) drawButton('save', r.save, '▶ SAVE HAND', true, 'watch an ad: remove the double');
+  if (canPaySave()) drawButton('save', r.save, 'SAVE HAND', true, { coins: saveCost(), text: BJ() ? 'remove the last card' : 'remove the double' });
+  else if (canAdSave()) drawButton('save', r.save, '▶ SAVE HAND', true, BJ() ? 'watch an ad: remove the last card' : 'watch an ad: remove the double');
   const c = bustHit(), full = bustFullHit();   // real hit vs the hit you had before the double
   if (c > 0 && full > c) drawButton('skip', r.skip, `Hit for|${c}`, true, null, String(full));
   else drawButton('skip', r.skip, c > 0 ? `Hit for ${c}` : 'Continue', true);
@@ -1664,7 +1743,7 @@ function drawAutoButton() {
   const iw = img ? ih * img.naturalWidth / img.naturalHeight : ih * 0.96;
   if (img) ctx.drawImage(img, cx - iw / 2, y - ih / 2, iw, ih);
   else { ctx.save(); ctx.translate(cx - iw / 2, y - ih / 2); drawCardsIconShape(ctx, iw, ih); ctx.restore(); }
-  outlinedText(String(state.autoStop), cx - iw / 2 + iw * 0.63, y + ih * 0.06, { size: 13, align: 'center', width: 3 });
+  outlinedText(String(BJ() ? state.autoStand : state.autoStop), cx - iw / 2 + iw * 0.63, y + ih * 0.06, { size: 13, align: 'center', width: 3 });
   outlinedText('▲', r.stopUp.x + r.stopUp.w / 2, y, { size: 11, align: 'center', width: 3 });
 }
 
