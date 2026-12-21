@@ -7,7 +7,7 @@
 
 // Build number, shown in the corner. Bump it together with the ?v= in
 // index.html on every push so phones load the new version.
-const BUILD = 19;
+const BUILD = 20;
 
 // ---- Tunable values (all in one place) ------------------------------------
 
@@ -606,6 +606,8 @@ function levelUp() {
   state.hero.maxHp = heroMaxHp(); state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + add);
   const hx = CONFIG.hero.x, hy = GROUND_Y - CONFIG.hero.size * 0.5;
   state.popups.push({ x: hx, y: hy - 40, text: 'LEVEL UP!', color: '#ffe066', size: 26, t: 0 });
+  const L = CONFIG.level;
+  state.popups.push({ x: hx + 10, y: hy - 8, text: `+${L.hpPerLevel} HP  +${Math.round(L.damagePerLevel * 100)}% ATK`, color: '#ffffff', size: 14, t: 0 });
   for (let i = 0; i < 22; i++) {
     const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 120;
     state.sparks.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, dur: 0.6, r: 3 + Math.random() * 3, color: '#ffe066' });
