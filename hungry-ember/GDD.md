@@ -174,3 +174,4 @@ Open design points:
 | 2026-12-14 | First test keeps one gameplay. Skill tree: worth testing, not in v1. GDD from HTML for Unity. |
 | 2026-12-16 | Infinite upgrades tied to gains on the bottom buttons; timing upgrades go to a finite skill tree. |
 | Dec 2026, builds 120–137 | Renamed Hungry Forge: Idle Smith. Smooth face with facePixel 2. Sound button. Perfect combo text (from 2). |
+| 2026-12-29 | Unity (Idle-Fire, branch assets-art): Rudy integrates visuals himself (OK from Chadi). Fire face = sprites exported from the playable; room light = room-light.png with the room.js flicker. |

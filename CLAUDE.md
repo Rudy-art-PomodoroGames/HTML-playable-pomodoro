@@ -33,6 +33,12 @@ safety gate before building it:
 - When a design decision changes, update the GDD in the same commit, and add a line to its decision log.
 - Before a long chat ends, update the GDD so the next chat starts from it.
 
+## Hungry Forge in Unity (repo `pomodorogames/Idle-Fire`)
+
+- Always work on the branch `assets-art` (clone at `/home/user/idle-fire` when attached). Never main.
+- Chadi agreed (2026-12-29): Rudy vibe-codes the visual features himself, directly in the Unity project.
+- The repo stores images with Git LFS: `lfs.github.com` must be allowed to push PNGs.
+
 ## Hungry Forge upgrade rule (set with Paul, call of 2026-12-16)
 
 Not in the playable yet. Apply it to the full game design and any future upgrade work.
