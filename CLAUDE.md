@@ -37,6 +37,10 @@ safety gate before building it:
 
 - Always work on the branch `assets-art` (clone at `/home/user/idle-fire` when attached). Never main.
 - Chadi agreed (2026-12-29): Rudy vibe-codes the visual features himself, directly in the Unity project.
+- Vibe coding there changes visuals only (views, sprites, shaders, effects). Never change the architecture
+  Chadi put in place: no new models, services, DI bindings, events or game logic, no moving or renaming
+  his classes. Plug visuals into the existing views and their events. If a visual needs a logic change,
+  stop and ask Rudy to check it with Chadi.
 - The repo stores images with Git LFS: `lfs.github.com` must be allowed to push PNGs.
 
 ## Hungry Forge upgrade rule (set with Paul, call of 2026-12-16)
