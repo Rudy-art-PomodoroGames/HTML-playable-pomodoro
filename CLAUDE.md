@@ -47,6 +47,8 @@ safety gate before building it:
   Chadi put in place: no new models, services, DI bindings, events or game logic, no moving or renaming
   his classes. Plug visuals into the existing views and their events. If a visual needs a logic change,
   stop and ask Rudy to check it with Chadi.
+- Do only what Rudy asks. Asked to add a sprite: import it (with its import settings, e.g. 9-slice)
+  and stop. Don't place it in a scene or prefab or wire it up unless he asks for that setup.
 - The repo stores images with Git LFS: `lfs.github.com` must be allowed to push PNGs.
 
 ## Hungry Forge upgrade rule (set with Paul, call of 2026-12-16)
